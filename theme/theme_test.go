@@ -314,11 +314,22 @@ func TestNormalizeInvalidColorFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if th.DefaultForeground != "#000000" {
-		t.Errorf("DefaultForeground = %q, want #000000", th.DefaultForeground)
+	// Shiki's dark fallbacks; a theme without "type" counts as dark.
+	if th.DefaultForeground != "#bbbbbb" {
+		t.Errorf("DefaultForeground = %q, want #bbbbbb", th.DefaultForeground)
 	}
-	if th.DefaultBackground != "#000000" {
-		t.Errorf("DefaultBackground = %q, want #000000", th.DefaultBackground)
+	if th.DefaultBackground != "#1e1e1e" {
+		t.Errorf("DefaultBackground = %q, want #1e1e1e", th.DefaultBackground)
+	}
+}
+
+func TestNormalizeLightFallback(t *testing.T) {
+	th, err := Parse([]byte(`{"name": "test", "type": "light", "tokenColors": []}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.DefaultForeground != "#333333" || th.DefaultBackground != "#fffffe" {
+		t.Errorf("defaults = %q, %q, want #333333, #fffffe", th.DefaultForeground, th.DefaultBackground)
 	}
 }
 

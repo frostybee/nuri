@@ -9,11 +9,19 @@ func normalize(t *Theme) {
 	if t.DefaultBackground == "" {
 		t.DefaultBackground = t.Colors["editor.background"]
 	}
+	// Shiki's fallback editor colors, chosen by the theme type.
+	light := t.Type == "light"
 	if !isValidColor(t.DefaultForeground) {
-		t.DefaultForeground = "#000000"
+		t.DefaultForeground = "#bbbbbb"
+		if light {
+			t.DefaultForeground = "#333333"
+		}
 	}
 	if !isValidColor(t.DefaultBackground) {
-		t.DefaultBackground = "#000000"
+		t.DefaultBackground = "#1e1e1e"
+		if light {
+			t.DefaultBackground = "#fffffe"
+		}
 	}
 }
 

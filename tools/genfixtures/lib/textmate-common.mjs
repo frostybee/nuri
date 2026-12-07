@@ -87,23 +87,36 @@ export async function createRegistry(options = {}) {
   return { registry, nameToScope, EncodedTokenAttributes };
 }
 
+// Shiki's fallback editor colors (VSCODE_FALLBACK_EDITOR_FG / _BG in @shikijs/primitive).
+const FALLBACK_FG = { light: '#333333', dark: '#bbbbbb' };
+const FALLBACK_BG = { light: '#fffffe', dark: '#1e1e1e' };
+
+/**
+ * Loads a theme the way Shiki's normalizeTheme hands it to vscode-textmate: the default
+ * foreground and background come from the first rule without name or scope, then from
+ * editor.foreground / editor.background, then from Shiki's fallbacks for the theme type,
+ * and a rule carrying them is prepended unless the first rule already has no scope.
+ */
 export function loadTheme(themeName) {
   const themePath = path.join(THEMES_DIR, themeName + '.json');
   const raw = JSON.parse(fs.readFileSync(themePath, 'utf-8'));
+  const settings = [...(raw.settings || raw.tokenColors || [])];
+  const type = raw.type || 'dark';
 
-  if (raw.tokenColors && !raw.settings) {
-    const defaultSetting = {
-      settings: {
-        foreground: raw.colors && raw.colors['editor.foreground'],
-      },
-    };
-    return {
-      name: raw.name || themeName,
-      settings: [defaultSetting, ...raw.tokenColors],
-      colors: raw.colors,
-    };
+  let { fg, bg } = raw;
+  if (!bg || !fg) {
+    const globalSetting = settings.find((s) => !s.name && !s.scope);
+    if (globalSetting?.settings?.foreground) fg = globalSetting.settings.foreground;
+    if (globalSetting?.settings?.background) bg = globalSetting.settings.background;
+    if (!fg && raw.colors?.['editor.foreground']) fg = raw.colors['editor.foreground'];
+    if (!bg && raw.colors?.['editor.background']) bg = raw.colors['editor.background'];
+    if (!fg) fg = type === 'light' ? FALLBACK_FG.light : FALLBACK_FG.dark;
+    if (!bg) bg = type === 'light' ? FALLBACK_BG.light : FALLBACK_BG.dark;
   }
-  return raw;
+  if (!(settings[0] && settings[0].settings && !settings[0].scope)) {
+    settings.unshift({ settings: { foreground: fg, background: bg } });
+  }
+  return { name: raw.name || themeName, settings, colors: raw.colors };
 }
 
 export function getVsctmVersion() {

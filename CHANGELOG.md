@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Shiki's fallback colors:** a theme with neither a usable rule without scope nor `editor.foreground` / `editor.background` now defaults to Shiki's fallbacks for its type (`#bbbbbb` on `#1e1e1e` for dark, `#333333` on `#fffffe` for light) instead of `#000000`. This changes plain-text token colors for Aurora X, Horizon, Horizon Bright and Synthwave '84, which now match Shiki.
+
 ## [1.1.0] - 2026-12-07
 
 Token colors change for several bundled themes (see Fixed) and for the grammars and themes that changed upstream (see Changed), so this is a minor release.
