@@ -223,6 +223,84 @@ func TestNormalizeDefaultsFromColors(t *testing.T) {
 	}
 }
 
+func TestScopelessRuleSetsDefaults(t *testing.T) {
+	data := []byte(`{
+		"name": "test",
+		"colors": {
+			"editor.foreground": "#d8dee9",
+			"editor.background": "#2e3440"
+		},
+		"tokenColors": [
+			{"settings": {"foreground": "#111111"}},
+			{"settings": {"foreground": "#d8dee9ff", "background": "#2e3440ff"}},
+			{"settings": {"foreground": "not-a-color"}},
+			{"scope": "keyword", "settings": {"foreground": "#ff0000"}}
+		]
+	}`)
+	th, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.DefaultForeground != "#d8dee9ff" {
+		t.Errorf("DefaultForeground = %q, want the last valid scopeless foreground #d8dee9ff", th.DefaultForeground)
+	}
+	if th.DefaultBackground != "#2e3440ff" {
+		t.Errorf("DefaultBackground = %q, want #2e3440ff", th.DefaultBackground)
+	}
+}
+
+func TestEmptyScopeArraySetsNothing(t *testing.T) {
+	// From laserwave: "scope": [] has no selectors, so vscode-textmate creates
+	// no rule from it and editor.foreground stays the default.
+	data := []byte(`{
+		"name": "test",
+		"colors": {"editor.foreground": "#ffffff"},
+		"tokenColors": [{"scope": [], "settings": {"foreground": "#ffb85b"}}]
+	}`)
+	th, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.DefaultForeground != "#ffffff" {
+		t.Errorf("DefaultForeground = %q, want #ffffff", th.DefaultForeground)
+	}
+}
+
+func TestSetsDefaults(t *testing.T) {
+	tests := map[string]bool{
+		``:           true,
+		`null`:       true,
+		`""`:         true,
+		`",,"`:       true,
+		`"a,,b"`:     true,
+		`"a, b"`:     false,
+		`[]`:         false,
+		`["a", " "]`: true,
+		`["a"]`:      false,
+		`42`:         true,
+	}
+	for raw, want := range tests {
+		if got := setsDefaults([]byte(raw)); got != want {
+			t.Errorf("setsDefaults(%s) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestScopelessRuleWithoutColorsKeepsEditorDefaults(t *testing.T) {
+	data := []byte(`{
+		"name": "test",
+		"colors": {"editor.foreground": "#aabbcc", "editor.background": "#112233"},
+		"tokenColors": [{"settings": {"fontStyle": "italic"}}]
+	}`)
+	th, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.DefaultForeground != "#aabbcc" || th.DefaultBackground != "#112233" {
+		t.Errorf("defaults = %q, %q, want #aabbcc, #112233", th.DefaultForeground, th.DefaultBackground)
+	}
+}
+
 func TestNormalizeInvalidColorFallback(t *testing.T) {
 	data := []byte(`{
 		"name": "test",

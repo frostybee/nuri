@@ -56,12 +56,6 @@ type TokenSettings struct {
 type TokenColor struct {
 	Scopes   []string
 	Settings TokenSettings
-
-	// compiled holds the pre-split form of Scopes, populated by Parse.
-	// Hand-built TokenColor values leave it nil and Match falls back to
-	// per-call selector parsing; a per-selector source check in the matcher
-	// keeps post-Parse edits to Scopes correct.
-	compiled []compiledSelector
 }
 
 // Theme represents a parsed VS Code color theme.
@@ -73,6 +67,10 @@ type Theme struct {
 	TokenColors       []TokenColor
 	DefaultForeground string
 	DefaultBackground string
+
+	// rules caches the compiled rule trie. Parse sets it; a hand-built Theme
+	// leaves it nil and Match compiles the rules on every call.
+	rules *ruleCache
 }
 
 // Base returns the default foreground/background as a TokenSettings.
@@ -96,6 +94,7 @@ func Parse(data []byte) (*Theme, error) {
 		DisplayName: raw.DisplayName,
 		Type:        raw.Type,
 		Colors:      raw.Colors(),
+		rules:       &ruleCache{},
 	}
 
 	for i, rtc := range raw.TokenColors {
@@ -103,12 +102,22 @@ func Parse(data []byte) (*Theme, error) {
 		if err != nil {
 			return nil, fmt.Errorf("theme: tokenColors[%d]: %w", i, err)
 		}
+		if setsDefaults(rtc.Scope) {
+			// As in vscode-textmate, a rule with an empty selector sets the theme
+			// defaults, a later one overriding an earlier one. It takes precedence
+			// over editor.foreground and editor.background.
+			if isValidColor(rtc.Settings.Foreground) {
+				t.DefaultForeground = rtc.Settings.Foreground
+			}
+			if isValidColor(rtc.Settings.Background) {
+				t.DefaultBackground = rtc.Settings.Background
+			}
+		}
 		if len(scopes) == 0 {
 			continue
 		}
 		t.TokenColors = append(t.TokenColors, TokenColor{
-			Scopes:   scopes,
-			compiled: compileSelectors(scopes),
+			Scopes: scopes,
 			Settings: TokenSettings{
 				Foreground: rtc.Settings.Foreground,
 				Background: rtc.Settings.Background,
@@ -119,6 +128,35 @@ func Parse(data []byte) (*Theme, error) {
 
 	normalize(t)
 	return t, nil
+}
+
+// setsDefaults reports whether vscode-textmate reads a rule's scope as an empty
+// selector, which makes the rule set the theme defaults: a missing scope, one
+// that is neither a string nor an array, or a list with an empty entry. An
+// empty array has no selectors at all and sets nothing.
+func setsDefaults(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		for _, part := range strings.Split(strings.Trim(s, ","), ",") {
+			if strings.TrimSpace(part) == "" {
+				return true
+			}
+		}
+		return false
+	}
+	var arr []string
+	if err := json.Unmarshal(raw, &arr); err == nil {
+		for _, part := range arr {
+			if strings.TrimSpace(part) == "" {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }
 
 func parseScopes(raw json.RawMessage) ([]string, error) {
@@ -181,11 +219,11 @@ func parseFontStyle(s *string) FontStyle {
 }
 
 type rawTheme struct {
-	Name        string                       `json:"name"`
-	DisplayName string                       `json:"displayName"`
-	Type        string                       `json:"type"`
-	RawColors   map[string]json.RawMessage   `json:"colors"`
-	TokenColors []rawTokenColor              `json:"tokenColors"`
+	Name        string                     `json:"name"`
+	DisplayName string                     `json:"displayName"`
+	Type        string                     `json:"type"`
+	RawColors   map[string]json.RawMessage `json:"colors"`
+	TokenColors []rawTokenColor            `json:"tokenColors"`
 }
 
 func (r *rawTheme) Colors() map[string]string {

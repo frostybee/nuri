@@ -1,91 +1,12 @@
 package theme
 
 import (
-	"reflect"
-	"strings"
 	"sync"
 	"testing"
 )
 
-// TestScoreCompiledEquivalence pins the compiled path to the per-call
-// parsing path over a matrix of selector and stack edge cases.
-func TestScoreCompiledEquivalence(t *testing.T) {
-	selectors := []string{
-		"",
-		"   ",
-		"\t\n",
-		"keyword",
-		"keyword.control",
-		"source.go keyword",
-		"source.go meta.function entity.name",
-		" padded ",
-		"a\tb",
-		"keyword.",
-		".",
-		"notfound",
-		"entity.name source.go", // wrong order — must not match
-	}
-	stacks := [][]string{
-		nil,
-		{},
-		{"source.go"},
-		{"source.go", "meta.function.declaration.go", "entity.name.function.go"},
-		{"text.html.markdown", "markup.fenced_code.block.markdown", "source.js",
-			"meta.function.js", "meta.definition.function.js", "entity.name.function.js"},
-	}
-
-	for _, sel := range selectors {
-		for _, stack := range stacks {
-			c := compileSelector(sel)
-			gotScore, gotOK := scoreCompiled(c.parts, c.scopeDepth, stack)
-			wantScore, wantOK := scoreSelector(sel, stack)
-			if gotOK != wantOK || gotScore != wantScore {
-				t.Errorf("selector %q stack %v: compiled=(%+v,%v) fallback=(%+v,%v)",
-					sel, stack, gotScore, gotOK, wantScore, wantOK)
-			}
-		}
-	}
-}
-
-// TestParsePopulatesCompiled verifies Parse pre-compiles every selector.
-func TestParsePopulatesCompiled(t *testing.T) {
-	data := []byte(`{
-		"name": "test",
-		"tokenColors": [
-			{"scope": "keyword, source.go string", "settings": {"foreground": "#aaaaaa"}},
-			{"scope": ["entity.name.function", "meta.function entity"], "settings": {"foreground": "#bbbbbb"}}
-		]
-	}`)
-	th, err := Parse(data)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-
-	for ri, rule := range th.TokenColors {
-		if len(rule.compiled) != len(rule.Scopes) {
-			t.Fatalf("rule %d: compiled len %d != scopes len %d", ri, len(rule.compiled), len(rule.Scopes))
-		}
-		for i, sel := range rule.Scopes {
-			c := rule.compiled[i]
-			if c.source != sel {
-				t.Errorf("rule %d sel %d: source %q != scope %q", ri, i, c.source, sel)
-			}
-			if !reflect.DeepEqual(c.parts, strings.Fields(sel)) {
-				t.Errorf("rule %d sel %d: parts %v != Fields(%q)", ri, i, c.parts, sel)
-			}
-			wantDepth := 0
-			if parts := strings.Fields(sel); len(parts) > 0 {
-				wantDepth = strings.Count(parts[len(parts)-1], ".") + 1
-			}
-			if c.scopeDepth != wantDepth {
-				t.Errorf("rule %d sel %d: scopeDepth %d, want %d", ri, i, c.scopeDepth, wantDepth)
-			}
-		}
-	}
-}
-
 // TestHandBuiltThemeFallback verifies a Theme constructed without Parse
-// (compiled == nil) matches identically to its Parse-built equivalent.
+// (no cached rule trie) matches identically to its Parse-built equivalent.
 func TestHandBuiltThemeFallback(t *testing.T) {
 	data := []byte(`{
 		"name": "test",
@@ -124,9 +45,8 @@ func TestHandBuiltThemeFallback(t *testing.T) {
 	}
 }
 
-// TestInPlaceScopeMutation verifies the per-selector source guard: editing
-// Scopes after Parse must take effect rather than serving the stale
-// pre-compiled selector.
+// TestInPlaceScopeMutation verifies that editing Scopes after Parse takes
+// effect rather than serving the stale cached rule trie.
 func TestInPlaceScopeMutation(t *testing.T) {
 	data := []byte(`{
 		"name": "test",
@@ -154,8 +74,37 @@ func TestInPlaceScopeMutation(t *testing.T) {
 }
 
 // TestMatchConcurrent is a race-detector smoke test: Match on a shared
-// parsed theme must be safe from many goroutines (compiled data is written
-// only inside Parse, before the theme escapes).
+// parsed theme must be safe from many goroutines (the trie is published
+// through an atomic pointer and never mutated after it is built).
+// TestCopyWithAdjustedColorsReusesStructure mirrors contrast correction: a
+// shallow copy whose rules change only in color values must report the copy's
+// colors, not the original's.
+func TestCopyWithAdjustedColorsReusesStructure(t *testing.T) {
+	data := []byte(`{
+		"name": "test",
+		"tokenColors": [
+			{"scope": "keyword", "settings": {"foreground": "#aaaaaa"}}
+		]
+	}`)
+	th, err := Parse(data)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	stack := []string{"source", "keyword.control"}
+	if got := th.Match(stack); got.Foreground != "#aaaaaa" {
+		t.Fatalf("original: %+v", got)
+	}
+	cp := *th
+	cp.TokenColors = append([]TokenColor(nil), th.TokenColors...)
+	cp.TokenColors[0].Settings.Foreground = "#bbbbbb"
+	if got := cp.Match(stack); got.Foreground != "#bbbbbb" {
+		t.Errorf("copy: foreground = %q, want #bbbbbb", got.Foreground)
+	}
+	if got := th.Match(stack); got.Foreground != "#aaaaaa" {
+		t.Errorf("original after copy: foreground = %q, want #aaaaaa", got.Foreground)
+	}
+}
+
 func TestMatchConcurrent(t *testing.T) {
 	data := []byte(`{
 		"name": "test",

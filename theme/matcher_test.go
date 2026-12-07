@@ -31,38 +31,27 @@ func TestScopePrefixMatch(t *testing.T) {
 	}
 }
 
-func TestScoreSelector(t *testing.T) {
+func TestParentScopesMatch(t *testing.T) {
 	stack := []string{"source.go", "meta.function.declaration.go", "entity.name.function.go"}
-
+	k := len(stack) - 1
 	tests := []struct {
-		selector   string
-		wantOK     bool
-		depth      int
-		scopeDepth int
-		parents    int
+		parents []string // nearest first
+		want    bool
 	}{
-		{"entity.name", true, 2, 2, 1},
-		{"entity.name.function", true, 2, 3, 1},
-		{"entity", true, 2, 1, 1},
-		{"meta.function", true, 1, 2, 1},
-		{"source.go entity.name", true, 2, 2, 2},
-		{"source.go meta.function entity.name", true, 2, 2, 3},
-		{"notfound", false, 0, 0, 0},
-		{"entity.name source.go", false, 0, 0, 0}, // wrong order
+		{nil, true},
+		{[]string{"meta.function"}, true},
+		{[]string{"source.go"}, true},
+		{[]string{"meta.function", "source.go"}, true},
+		{[]string{"source.go", "meta.function"}, false}, // wrong order
+		{[]string{"notfound"}, false},
+		{[]string{">", "meta.function"}, true},
+		{[]string{">", "source.go"}, false}, // not the direct parent
+		{[]string{"meta.function", ">", "source.go"}, true},
+		{[]string{">"}, false}, // dangling combinator
 	}
 	for _, tt := range tests {
-		score, ok := scoreSelector(tt.selector, stack)
-		if ok != tt.wantOK {
-			t.Errorf("scoreSelector(%q) ok=%v, want %v", tt.selector, ok, tt.wantOK)
-			continue
-		}
-		if !ok {
-			continue
-		}
-		if score.depth != tt.depth || score.scopeDepth != tt.scopeDepth || score.parents != tt.parents {
-			t.Errorf("scoreSelector(%q) = {depth:%d, sd:%d, par:%d}, want {%d, %d, %d}",
-				tt.selector, score.depth, score.scopeDepth, score.parents,
-				tt.depth, tt.scopeDepth, tt.parents)
+		if got := parentScopesMatch(stack, k, tt.parents); got != tt.want {
+			t.Errorf("parentScopesMatch(%v) = %v, want %v", tt.parents, got, tt.want)
 		}
 	}
 }
@@ -240,11 +229,11 @@ func TestMatchNoMatch(t *testing.T) {
 	}
 }
 
-func TestMatchFirstRuleWinsOnTie(t *testing.T) {
+func TestMatchLaterRuleWinsOnIdenticalSelector(t *testing.T) {
 	data := []byte(`{
 		"name": "test",
 		"tokenColors": [
-			{"scope": "keyword", "settings": {"foreground": "#ff0000"}},
+			{"scope": "keyword", "settings": {"foreground": "#ff0000", "fontStyle": "bold"}},
 			{"scope": "keyword", "settings": {"foreground": "#00ff00"}}
 		]
 	}`)
@@ -253,8 +242,88 @@ func TestMatchFirstRuleWinsOnTie(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := th.Match([]string{"source", "keyword.control"})
-	if result.Foreground != "#ff0000" {
-		t.Errorf("foreground = %q, want #ff0000 (first rule wins on tie)", result.Foreground)
+	// vscode-textmate merges the second rule into the first: its foreground
+	// overrides, the bold it does not set is kept.
+	if result.Foreground != "#00ff00" || result.FontStyle != FontStyleBold {
+		t.Errorf("got %+v, want #00ff00 bold", result)
+	}
+}
+
+func TestMatchLongerNearestParentWins(t *testing.T) {
+	// From dracula: with equal target depth, vscode-textmate ranks rules by the
+	// length of the nearest parent scope name before the number of parents.
+	data := []byte(`{
+		"name": "test",
+		"tokenColors": [
+			{"scope": "variable", "settings": {"foreground": "#f8f8f2"}},
+			{"scope": "meta.selectionset.graphql variable", "settings": {"foreground": "#f1fa8c"}},
+			{"scope": "meta.selectionset.graphql meta.arguments variable", "settings": {"foreground": "#f8f8f2"}}
+		]
+	}`)
+	th, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := th.Match([]string{"source.graphql", "meta.selectionset.graphql", "meta.selectionset.graphql",
+		"meta.arguments.graphql", "variable.graphql"})
+	if result.Foreground != "#f1fa8c" {
+		t.Errorf("foreground = %q, want #f1fa8c", result.Foreground)
+	}
+}
+
+func TestMatchChildCombinator(t *testing.T) {
+	data := []byte(`{
+		"name": "test",
+		"tokenColors": [
+			{"scope": "string > constant", "settings": {"foreground": "#aaaaaa"}}
+		]
+	}`)
+	th, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := th.Match([]string{"source", "string.quoted", "constant.character"}); got.Foreground != "#aaaaaa" {
+		t.Errorf("direct child: foreground = %q, want #aaaaaa", got.Foreground)
+	}
+	if got := th.Match([]string{"source", "string.quoted", "meta.x", "constant.character"}); got.Foreground != "" {
+		t.Errorf("grandchild: foreground = %q, want no match", got.Foreground)
+	}
+}
+
+func TestMatchStylesAccumulateDownTheStack(t *testing.T) {
+	// vscode-textmate resolves every scope of the stack in turn; a property set
+	// for an outer scope stays unless an inner scope's rule sets it again.
+	data := []byte(`{
+		"name": "test",
+		"tokenColors": [
+			{"scope": "markup.bold", "settings": {"fontStyle": "bold"}},
+			{"scope": "string", "settings": {"foreground": "#aaaaaa"}}
+		]
+	}`)
+	th, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := th.Match([]string{"text.md", "markup.bold.md", "string.other.md"})
+	if got.Foreground != "#aaaaaa" || got.FontStyle != FontStyleBold {
+		t.Errorf("got %+v, want #aaaaaa bold", got)
+	}
+}
+
+func TestMatchInvalidColorIsIgnored(t *testing.T) {
+	data := []byte(`{
+		"name": "test",
+		"tokenColors": [
+			{"scope": "keyword", "settings": {"foreground": "#aaaaaa"}},
+			{"scope": "keyword.control", "settings": {"foreground": "red"}}
+		]
+	}`)
+	th, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := th.Match([]string{"source", "keyword.control"}); got.Foreground != "#aaaaaa" {
+		t.Errorf("foreground = %q, want #aaaaaa (vscode-textmate drops non-hex colors)", got.Foreground)
 	}
 }
 
