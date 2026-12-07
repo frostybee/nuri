@@ -99,8 +99,10 @@ async function main() {
       lines.pop();
     }
 
+    // Hash the text with normalized line endings so a Windows checkout
+    // (core.autocrlf) produces the same fixtures as CI.
     const grammarHash = crypto.createHash('sha256')
-      .update(fs.readFileSync(samplePath))
+      .update(source)
       .digest('hex');
 
     const scopeName = nameToScope.get(grammarName);
