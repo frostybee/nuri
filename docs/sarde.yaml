@@ -1,6 +1,6 @@
 site:
   title: "Nuri"
-  description: "Shiki-fidelity syntax highlighting for Go: 257 languages, 65 themes, no CGO"
+  description: "Shiki-fidelity syntax highlighting for Go: 260 languages, 65 themes, no CGO"
   url: "https://frostybee.github.io"
   # Page paths are appended relative to the content dir, so this must end at docs/content.
   edit_url: "https://github.com/frostybee/nuri/edit/main/docs/content"

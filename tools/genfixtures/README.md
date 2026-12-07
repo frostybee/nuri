@@ -84,7 +84,7 @@ Four configs are included for common scenarios:
 |---|---|---|---|
 | `matrix.config.json` | 32 core grammars | github-light, github-dark | `internal/fidelity/testdata/golden` |
 | `matrix.full.config.json` | 32 core grammars | 8 themes | `internal/fidelity/testdata/golden-full` |
-| `matrix.all.config.json` | 234 grammars (full set) | github-light, github-dark | `internal/fidelity/testdata/golden-all` |
+| `matrix.all.config.json` | 237 grammars (full set) | github-light, github-dark | `internal/fidelity/testdata/golden-all` |
 | `matrix.theme-stress.config.json` | typescript, markdown, html | 65 themes | `internal/fidelity/testdata/golden-theme-stress` |
 
 ### Config schema
@@ -155,5 +155,5 @@ bit 2 = underline, bit 3 = strikethrough.
 | `utf16_test.mjs` | Unit tests for the UTF-16 to UTF-8 offset conversion map |
 | `matrix.config.json` | Default config: 32 core grammars, 2 themes |
 | `matrix.full.config.json` | Full theme matrix: 32 core grammars, 8 themes |
-| `matrix.all.config.json` | All grammars: 234 grammars, 2 themes |
+| `matrix.all.config.json` | All grammars: 237 grammars, 2 themes |
 | `matrix.theme-stress.config.json` | Theme stress: 3 grammars, 65 themes |

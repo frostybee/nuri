@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-Nuri ships two bundles. `bundle/core` includes 38 grammars (32 primary languages + 6 injection helpers) and 65 themes. `bundle/full` includes all 257 grammars and the same 65 themes.
+Nuri ships two bundles. `bundle/core` includes 38 grammars (32 primary languages + 6 injection helpers) and 65 themes. `bundle/full` includes all 260 grammars and the same 65 themes.
 
 Both packages export a single function:
 
@@ -15,7 +15,7 @@ func FS() fs.FS
 
 ```go
 import "github.com/frostybee/nuri/bundle/core"   // 38 grammars, 65 themes
-import "github.com/frostybee/nuri/bundle/full"   // 257 grammars, 65 themes
+import "github.com/frostybee/nuri/bundle/full"   // 260 grammars, 65 themes
 
 h, err := nuri.New(ctx, nuri.WithFS(core.FS()))
 ```

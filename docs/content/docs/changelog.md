@@ -9,6 +9,25 @@ Every released version of Nuri and what changed in it. Entries follow [Keep a Ch
 
 The canonical copy lives in [`CHANGELOG.md`](https://github.com/frostybee/nuri/blob/main/CHANGELOG.md) at the repository root. Downloadable archives and release notes are on the [GitHub releases page](https://github.com/frostybee/nuri/releases).
 
+## v1.1.0
+
+Released 2026-12-07. Token colors change for several bundled themes (see Fixed) and for the grammars and themes that changed upstream (see Changed), so this is a minor release.
+
+### Added
+
+- **Three languages:** `nsis`, `rbs` and `smithy`, from the refreshed upstream grammars, for 260 languages in `bundle/full`.
+- **Documentation site:** guides, reference and internals at [frostybee.github.io/nuri](https://frostybee.github.io/nuri/).
+
+### Changed
+
+- **Grammars and themes refreshed:** the bundles now come from `shikijs/textmate-grammars-themes` `8f1828e` (2026-10-08) instead of `022eed00` (2026-05-19). 58 grammars changed, among them C++, CSS, PHP, Rust, Ruby, SQL, Swift, Svelte, Vue and LaTeX, and Typst now uses the Tinymist grammar. 15 themes changed: the four Catppuccin flavours, the three Kanagawa themes, the three Rosé Pine themes, both Solarized themes, Monokai, One Dark Pro and Red.
+- **Fidelity fixtures honour `injectTo`:** fixtures are generated with each grammar's `injectTo` list applied, as Shiki does, so cross-grammar injections such as Vue directives in Pug are covered. 228 of 237 tested grammars now produce output byte-identical to Shiki; the core bundle stays at 100%.
+
+### Fixed
+
+- **Theme rules resolve as in vscode-textmate:** a `tokenColors` rule with an empty selector now sets the theme's default foreground and background, taking precedence over `editor.foreground` and `editor.background` (Nord, Min Light and Slack Ochin, among others). Rules with the same selector merge, with the later rule winning. Rules rank by vscode-textmate's specificity, which compares the nearest parent scope names before counting parents, and the `>` child combinator is honoured. Colors that are not hex values are ignored. Every bundled theme now matches vscode-textmate on the fidelity samples, where Nord, Dracula, Catppuccin Mocha and One Dark Pro did not.
+- A `theme.Theme` built by hand rather than with `theme.Parse` now compiles its rules on every `Match` call. Use `theme.Parse` for themes that are matched often.
+
 ## v1.0.1
 
 Released 2026-06-27.

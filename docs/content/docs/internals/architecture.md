@@ -110,7 +110,7 @@ The registry implementation lives in `internal/registry/`.
 
 ### Index file fast path
 
-Bundle packages ship a generated `index.json.gz` in their `grammars/` directory, presented as `index.json` by the asset filesystem. This file contains metadata for every grammar (`GrammarMeta`: scope name, file types, injection targets, first-line match pattern). When the index loads successfully, the directory scan is entirely skipped. Constructing a `Repository` over the full 257-grammar bundle reads exactly one file.
+Bundle packages ship a generated `index.json.gz` in their `grammars/` directory, presented as `index.json` by the asset filesystem. This file contains metadata for every grammar (`GrammarMeta`: scope name, file types, injection targets, first-line match pattern). When the index loads successfully, the directory scan is entirely skipped. Constructing a `Repository` over the full 260-grammar bundle reads exactly one file.
 
 If no index is present (e.g. a consumer-supplied `os.DirFS`), `buildIndexes` falls back to a full directory scan, reading a small metadata probe from each `.json` file without fully parsing the grammar.
 

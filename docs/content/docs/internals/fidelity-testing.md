@@ -72,7 +72,7 @@ Four configurations control which grammar/theme combinations are tested:
 |---|---|---|---|
 | `matrix.config.json` | 32 core | 2 (github-dark, github-light) | Every push and PR |
 | `matrix.full.config.json` | 32 core | 8 | Push to main |
-| `matrix.all.config.json` | 234 | 2 | Push to main |
+| `matrix.all.config.json` | 237 | 2 | Push to main |
 | `matrix.theme-stress.config.json` | 3 (ts, md, html) | 65 | Nightly (informational) |
 
 Each config produces fixtures in a separate `testdata/` subdirectory: `golden`, `golden-full`, `golden-all`, `golden-theme-stress`.
@@ -119,7 +119,7 @@ Four test functions in `internal/fidelity/golden_test.go` drive the fixture suit
 
 - `TestGoldenFidelity` runs the core matrix (32 grammars, 2 themes). Gate for every push and PR.
 - `TestGoldenFidelityFull` runs the extended matrix (32 grammars, 8 themes). Gate for push to main.
-- `TestGoldenFidelityAll` runs all grammars (234 grammars, 2 themes) using `full.FS()`. Gate for push to main.
+- `TestGoldenFidelityAll` runs all grammars (237 grammars, 2 themes) using `full.FS()`. Gate for push to main.
 - `TestGoldenFidelityThemeStress` runs the theme stress test (3 grammars, 65 themes). Nightly, informational (`continue-on-error`).
 
 `TestCoreOnlyShipsGreen` is a separate gate that fails if any grammar in `bundle/core/grammars/` has a fidelity rate below 100% in the current fixture matrix. This prevents held grammars from shipping in the core bundle.

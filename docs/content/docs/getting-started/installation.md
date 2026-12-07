@@ -35,7 +35,7 @@ bat, c, cpp, csharp, css, docker, go, graphql, html, java, javascript, json, jso
 import "github.com/frostybee/nuri/bundle/full"
 ```
 
-257 languages, ~1.5 MB embedded. Every grammar from [shikijs/textmate-grammars-themes](https://github.com/shikijs/textmate-grammars-themes). Use this when language coverage matters more than binary size.
+260 languages, ~1.5 MB embedded. Every grammar from [shikijs/textmate-grammars-themes](https://github.com/shikijs/textmate-grammars-themes). Use this when language coverage matters more than binary size.
 
 ### Passing the bundle to the highlighter
 

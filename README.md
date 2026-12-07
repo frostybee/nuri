@@ -35,11 +35,11 @@
 
 ---
 
-Nuri (塗り, "painting") is a pure Go port of [Shiki](https://shiki.style), the TextMate grammar-based syntax highlighter used by VS Code. Full TextMate grammar support: 257 languages, 65+ VS Code themes, and hundreds of hierarchical token scopes. No CGO required.
+Nuri (塗り, "painting") is a pure Go port of [Shiki](https://shiki.style), the TextMate grammar-based syntax highlighter used by VS Code. Full TextMate grammar support: 260 languages, 65+ VS Code themes, and hundreds of hierarchical token scopes. No CGO required.
 
 It runs the real [Oniguruma regex engine](https://github.com/kkos/oniguruma) (compiled to WASM via [wazero](https://wazero.io)) for bug-for-bug compatibility with Shiki's tokenizer.
 
-227 of 234 tested grammars (97%) produce output byte-identical to Shiki, verified against [vscode-textmate](https://github.com/microsoft/vscode-textmate); the core bundle's 32 fidelity-tested grammars are at 100%.
+228 of 237 tested grammars (96%) produce output byte-identical to Shiki, verified against [vscode-textmate](https://github.com/microsoft/vscode-textmate); the core bundle's 32 fidelity-tested grammars are at 100%.
 
 <p align="center">
   <img src="example-output.svg" alt="Nuri output example: Go code highlighted with github-dark theme" width="450">
@@ -61,7 +61,7 @@ Shelling out to Node.js or wrapping the JS Shiki bundle in WASM adds a runtime d
 - **WCAG 2.1 contrast correction**: automatic foreground color adjustment against the theme background (default ratio 5.5)
 - **Concurrency-safe**: bounded pool of WASM instances, safe for parallel highlighting
 - **Language detection**: by file extension, exact filename, or first-line shebang
-- **Two bundle sizes**: `bundle/core` (38 languages, ~0.5 MB) and `bundle/full` (257 languages, ~1.5 MB)
+- **Two bundle sizes**: `bundle/core` (38 languages, ~0.5 MB) and `bundle/full` (260 languages, ~1.5 MB)
 - **No CGO required**: wazero runs Oniguruma in pure Go; an opt-in `onig_cgo` build tag is available for native throughput
 
 ## Installation
@@ -76,7 +76,7 @@ Import one of the bundle packages to include grammar and theme assets:
 
 ```go
 import "github.com/frostybee/nuri/bundle/core"  // 38 popular languages
-import "github.com/frostybee/nuri/bundle/full"  // all 257 languages
+import "github.com/frostybee/nuri/bundle/full"  // all 260 languages
 ```
 
 ## Quick Start
@@ -383,7 +383,7 @@ fmt.Println(style.Foreground) // "#ff7b72"
 
 Languages: bat, c, cpp, csharp, css, docker, go, graphql, html, java, javascript, json, jsonc, jsx, kotlin, lua, markdown, php, python, ruby, rust, scss, shellscript, sql, svelte, swift, toml, tsx, typescript, vue, xml, yaml, and injection helpers (css-in-html, markdown-html, etc.).
 
-**Full bundle** (`bundle/full`): 257 languages, 65 themes. Includes every grammar from [shikijs/textmate-grammars-themes](https://github.com/shikijs/textmate-grammars-themes).
+**Full bundle** (`bundle/full`): 260 languages, 65 themes. Includes every grammar from [shikijs/textmate-grammars-themes](https://github.com/shikijs/textmate-grammars-themes).
 
 **Themes include**: andromeeda, ayu-dark, catppuccin-mocha, dark-plus, dracula, everforest-dark, github-dark, github-light, min-dark, monokai, nord, one-dark-pro, rose-pine, slack-dark, solarized-dark, tokyo-night, vitesse-dark, and [53 more](bundle/core/themes/).
 

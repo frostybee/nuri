@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
+Token colors change for several bundled themes (see Fixed) and for the grammars and themes that changed upstream (see Changed), so this is a minor release.
+
+### Added
+
+- **Three languages:** `nsis`, `rbs` and `smithy`, from the refreshed upstream grammars, for 260 languages in `bundle/full`.
+- **Documentation site:** guides, reference and internals at [frostybee.github.io/nuri](https://frostybee.github.io/nuri/).
+
+### Changed
+
+- **Grammars and themes refreshed:** the bundles now come from `shikijs/textmate-grammars-themes` `8f1828e` (2026-10-08) instead of `022eed00` (2026-05-19). 58 grammars changed, among them C++, CSS, PHP, Rust, Ruby, SQL, Swift, Svelte, Vue and LaTeX, and Typst now uses the Tinymist grammar. 15 themes changed: the four Catppuccin flavours, the three Kanagawa themes, the three Rosé Pine themes, both Solarized themes, Monokai, One Dark Pro and Red.
+- **Fidelity fixtures honour `injectTo`:** fixtures are generated with each grammar's `injectTo` list applied, as Shiki does, so cross-grammar injections such as Vue directives in Pug are covered. 228 of 237 tested grammars now produce output byte-identical to Shiki; the core bundle stays at 100%.
+
+### Fixed
+
+- **Theme rules resolve as in vscode-textmate:** a `tokenColors` rule with an empty selector now sets the theme's default foreground and background, taking precedence over `editor.foreground` and `editor.background` (Nord, Min Light and Slack Ochin, among others). Rules with the same selector merge, with the later rule winning. Rules rank by vscode-textmate's specificity, which compares the nearest parent scope names before counting parents, and the `>` child combinator is honoured. Colors that are not hex values are ignored. Every bundled theme now matches vscode-textmate on the fidelity samples, where Nord, Dracula, Catppuccin Mocha and One Dark Pro did not.
+- A `theme.Theme` built by hand rather than with `theme.Parse` now compiles its rules on every `Match` call. Use `theme.Parse` for themes that are matched often.
+
 ## [1.0.1] - 2026-06-27
 
 ### Changed
@@ -46,6 +65,7 @@ The changelog is maintained by hand. To cut a release:
 4. Tag the release: `git tag -a vX.Y.Z -m "vX.Y.Z"` and push it with `git push origin vX.Y.Z`.
 5. Publish the GitHub release with the notes from this file: `gh release create vX.Y.Z --notes-file <section>`.
 
-[Unreleased]: https://github.com/frostybee/nuri/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/frostybee/nuri/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/frostybee/nuri/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/frostybee/nuri/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/frostybee/nuri/releases/tag/v1.0.0

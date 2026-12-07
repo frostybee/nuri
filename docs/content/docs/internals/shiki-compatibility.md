@@ -123,7 +123,7 @@ Three upstream repositories define Nuri's behavior. All three are pinned in `pro
 
 **vscode-textmate** (TypeScript) is the reference tokenizer implementation. The tokenizer state machine in `internal/tokenizer/` is a direct port. Code comments throughout the tokenizer cite specific vscode-textmate line numbers for each ported behavior. The kotlin-textmate pure Kotlin port served as a useful cross-reference during development.
 
-**shikijs/textmate-grammars-themes** provides all 257 grammars and 65 themes. Per-file SHA-256 hashes in the provenance lockfile verify that the working tree matches the pinned version.
+**shikijs/textmate-grammars-themes** provides all 260 grammars and 65 themes. Per-file SHA-256 hashes in the provenance lockfile verify that the working tree matches the pinned version.
 
 **onig.wasm** is the Oniguruma C library compiled to WebAssembly (~470KB). Its SHA-256 is pinned in the provenance lockfile. This is the same binary Shiki uses, giving bug-for-bug regex compatibility.
 
