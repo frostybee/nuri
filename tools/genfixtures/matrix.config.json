@@ -1,4 +1,5 @@
 {
+  "injections": true,
   "themes": ["github-light", "github-dark"],
   "grammars": [
     "bat",

@@ -15,7 +15,7 @@ const configPath = process.argv.includes('--config')
   : 'matrix.config.json';
 
 const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-const { themes, grammars, samplesDir, outputDir } = config;
+const { themes, grammars, samplesDir, outputDir, injections = false } = config;
 
 // ── UTF-16 → UTF-8 offset conversion ────────────────────────────────
 
@@ -76,10 +76,11 @@ async function main() {
   console.log(`Grammars: ${grammars.join(', ')}`);
   console.log(`Samples dir: ${path.resolve(samplesDir)}`);
   console.log(`Output dir: ${path.resolve(outputDir)}`);
+  console.log(`Cross-grammar injections (injectTo): ${injections ? 'on' : 'off'}`);
 
   fs.mkdirSync(outputDir, { recursive: true });
 
-  const { registry, nameToScope, EncodedTokenAttributes } = await createRegistry();
+  const { registry, nameToScope, EncodedTokenAttributes } = await createRegistry({ injections });
 
   let generated = 0;
   let skipped = 0;
@@ -120,6 +121,7 @@ async function main() {
       vsctmVersion,
       grammar: grammarName,
       grammarSourceHash: `sha256:${grammarHash}`,
+      injections,
       source,
       themes: {},
     };

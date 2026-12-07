@@ -29,11 +29,20 @@ async function getOniguruma() {
   };
 }
 
-export async function createRegistry() {
+/**
+ * @param {{ injections?: boolean }} [options]
+ *   `injections`: honour each grammar's `injectTo` list, as VS Code does through its
+ *   extension manifest and Shiki does through the grammar JSON. vscode-textmate itself
+ *   ignores the key; it only sees injections through the registry's `getInjections`
+ *   callback. Injectors for a scope are listed in grammar file name order.
+ */
+export async function createRegistry(options = {}) {
+  const { injections = false } = options;
   const loadedGrammars = new Map();
   const nameToScope = new Map();
+  const injectorsByTarget = new Map();
 
-  const files = fs.readdirSync(GRAMMAR_DIR);
+  const files = fs.readdirSync(GRAMMAR_DIR).sort();
   for (const file of files) {
     const ext = path.extname(file).toLowerCase();
     if (ext !== '.json') continue;
@@ -45,6 +54,13 @@ export async function createRegistry() {
       if (rawGrammar && rawGrammar.scopeName) {
         loadedGrammars.set(rawGrammar.scopeName, rawGrammar);
         nameToScope.set(baseName, rawGrammar.scopeName);
+        const injectTo = JSON.parse(content).injectTo;
+        if (Array.isArray(injectTo)) {
+          for (const target of injectTo) {
+            if (!injectorsByTarget.has(target)) injectorsByTarget.set(target, []);
+            injectorsByTarget.get(target).push(rawGrammar.scopeName);
+          }
+        }
       }
     } catch (err) {
       console.warn(`  WARN: failed to parse grammar ${baseName}: ${err.message}`);
@@ -55,6 +71,9 @@ export async function createRegistry() {
   const registry = new Registry({
     onigLib,
     loadGrammar: async (scopeName) => loadedGrammars.get(scopeName) || null,
+    getInjections: injections
+      ? (scopeName) => injectorsByTarget.get(scopeName)
+      : undefined,
   });
 
   for (const [scopeName] of loadedGrammars) {

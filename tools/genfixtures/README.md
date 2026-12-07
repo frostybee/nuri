@@ -28,6 +28,11 @@ The four situations that warrant regeneration are:
 4. **Adding a theme to a config.** A theme is added to one of the config files.
    Regenerate that config to produce the new theme columns in existing fixtures.
 
+5. **Changing injection semantics.** The `injections` config flag changed, or a
+   bundled grammar's `injectTo` list changed. Cross-grammar injections alter the token
+   stream of every grammar they target (for example `vue-directives` into `text.pug`),
+   so the affected fixtures must be regenerated together.
+
 Do not regenerate as part of routine development or to silence a fidelity test failure.
 A failing fidelity test means Nuri's output diverged from Shiki's. The correct response
 is to fix the tokenizer or theme resolver, not to update the fixtures.
@@ -86,6 +91,7 @@ Four configs are included for common scenarios:
 
 ```json
 {
+  "injections": true,
   "themes":     ["<theme-name>", "..."],
   "grammars":   ["<grammar-name>", "..."],
   "samplesDir": "<relative path to samples directory>",
@@ -96,6 +102,12 @@ Four configs are included for common scenarios:
 All paths are relative to the config file location. Theme and grammar names correspond to
 filenames (without extension) inside the `grammars-themes` repository.
 
+`injections` (default `false`) honours each grammar's `injectTo` list through the
+registry's `getInjections` callback, the way VS Code does through its extension manifest
+and Shiki does through the grammar JSON. `vscode-textmate` itself ignores the key, so
+fixtures generated without the flag contain no cross-grammar injections at all. All four
+shipped configs set it to `true`; the value is recorded in every fixture as `injections`.
+
 ## Output fixture format
 
 Each fixture file is named `{grammar}__{sampleBasename}.json` and contains:
@@ -105,6 +117,7 @@ Each fixture file is named `{grammar}__{sampleBasename}.json` and contains:
   "vsctmVersion": "9.x.x",
   "grammar": "typescript",
   "grammarSourceHash": "sha256:<hex>",
+  "injections": true,
   "source": "<full source text of the sample file>",
   "themes": {
     "github-dark": {

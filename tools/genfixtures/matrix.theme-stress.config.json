@@ -1,4 +1,5 @@
 {
+  "injections": true,
   "themes": [
     "andromeeda",
     "aurora-x",
