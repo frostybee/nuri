@@ -22,6 +22,7 @@ const (
 	FixtureGoldenFullDir        = "testdata/golden-full"
 	FixtureGoldenThemeStressDir = "testdata/golden-theme-stress"
 	FixtureGoldenAllDir         = "testdata/golden-all"
+	FixtureRegressionsDir       = "testdata/regressions"
 )
 
 // Fixture testdata directories (relative to repo root, for CI/tooling).
@@ -30,6 +31,7 @@ const (
 	FixtureGoldenFullRepoPath        = "internal/fidelity/testdata/golden-full"
 	FixtureGoldenThemeStressRepoPath = "internal/fidelity/testdata/golden-theme-stress"
 	FixtureGoldenAllRepoPath         = "internal/fidelity/testdata/golden-all"
+	FixtureRegressionsRepoPath       = "internal/fidelity/testdata/regressions"
 )
 
 var (

@@ -4,130 +4,261 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/frostybee/nuri/internal/shared"
 )
 
-func TestParseSelectorSimple(t *testing.T) {
-	sel, err := ParseSelector("L:source.js")
+func mustParse(t *testing.T, input string) *Selector {
+	t.Helper()
+	sel, err := ParseSelector(input)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("ParseSelector(%q): %v", input, err)
 	}
-	if len(sel.Composites) != 1 {
-		t.Fatalf("composites: got %d, want 1", len(sel.Composites))
-	}
-	if sel.Composites[0].Priority != PriorityLeft {
-		t.Errorf("priority: got %d, want Left", sel.Composites[0].Priority)
-	}
-	if len(sel.Composites[0].Expressions) != 1 {
-		t.Fatalf("expressions: got %d", len(sel.Composites[0].Expressions))
-	}
-	if sel.Composites[0].Expressions[0].Path.Scope != "source.js" {
-		t.Errorf("scope: got %q", sel.Composites[0].Expressions[0].Path.Scope)
+	return sel
+}
+
+func names(list ...string) Operand {
+	return Operand{Kind: OperandNames, Names: list}
+}
+
+func not(op Operand) Operand {
+	return Operand{Kind: OperandNot, Negated: &op}
+}
+
+func or(alternatives ...[]Operand) Operand {
+	return Operand{Kind: OperandOr, Alternatives: alternatives}
+}
+
+// matchCase is a selector, a scope stack and the expected result.
+type matchCase struct {
+	selector string
+	scopes   []string
+	want     bool
+}
+
+func checkMatches(t *testing.T, cases []matchCase) {
+	t.Helper()
+	for _, tc := range cases {
+		got, _ := mustParse(t, tc.selector).Matches(tc.scopes)
+		if got != tc.want {
+			t.Errorf("%q.Matches(%v) = %v, want %v", tc.selector, tc.scopes, got, tc.want)
+		}
 	}
 }
 
-func TestParseSelectorWithNegation(t *testing.T) {
-	sel, _ := ParseSelector("L:text.html -comment.block")
-	c := sel.Composites[0]
-	if len(c.Expressions) != 2 {
-		t.Fatalf("expressions: got %d, want 2", len(c.Expressions))
+func TestTokenizeSelectorMirrorsTheVscodeTextmateRegex(t *testing.T) {
+	cases := []struct {
+		input string
+		want  []string
+	}{
+		{"L:source.ts#meta.decorator.ts -comment", []string{"L:", "source.ts", "meta.decorator.ts", "-", "comment"}},
+		{"meta.tag-name -a_b.c", []string{"meta.tag-name", "-", "a_b.c"}},
+		{"xL:a R:b", []string{"xL:a", "R:", "b"}},
+		{"é.ü -(x*", []string{".", "-", "(", "x"}},
+		{"meta.tag.*.*.html", []string{"meta.tag.", ".", ".html"}},
+		{"* !", nil},
 	}
-	if c.Expressions[0].Negate {
-		t.Error("first expression should not be negated")
-	}
-	if !c.Expressions[1].Negate {
-		t.Error("second expression should be negated")
-	}
-}
-
-func TestParseSelectorComma(t *testing.T) {
-	sel, _ := ParseSelector("L:source.ts, L:source.js, L:source.coffee")
-	if len(sel.Composites) != 3 {
-		t.Fatalf("composites: got %d, want 3", len(sel.Composites))
+	for _, tc := range cases {
+		if got := tokenizeSelector(tc.input); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("tokenizeSelector(%q) = %q, want %q", tc.input, got, tc.want)
+		}
 	}
 }
 
-func TestParseSelectorGroup(t *testing.T) {
-	sel, _ := ParseSelector("L:(meta.script.svelte | meta.style.svelte) (meta.lang.ts | meta.lang.typescript) - (meta source)")
-	c := sel.Composites[0]
-	if len(c.Expressions) < 2 {
-		t.Fatalf("expressions: got %d, want >= 2", len(c.Expressions))
+func TestParseSelectorPriorities(t *testing.T) {
+	sel := mustParse(t, "L:source.js")
+	want := []Composite{{Priority: PriorityLeft, Operands: []Operand{names("source.js")}}}
+	if !reflect.DeepEqual(sel.Composites, want) {
+		t.Errorf("got %+v, want %+v", sel.Composites, want)
 	}
-	if c.Expressions[0].Group == nil {
-		t.Error("first expression should be a group")
+	for input, priority := range map[string]Priority{
+		"R:source.python": PriorityRight,
+		"source.python":   PriorityNone,
+		"x: a":            PriorityNone,
+	} {
+		if got := mustParse(t, input).Composites[0].Priority; got != priority {
+			t.Errorf("%q: priority %d, want %d", input, got, priority)
+		}
+	}
+	// An unknown two byte priority token is consumed like a known one.
+	if got := mustParse(t, "x: a").Composites[0].Operands; !reflect.DeepEqual(got, []Operand{names("a")}) {
+		t.Errorf("x: a operands: %+v", got)
 	}
 }
 
-func TestParseSelectorRightPriority(t *testing.T) {
-	sel, _ := ParseSelector("R:source.python")
-	if sel.Composites[0].Priority != PriorityRight {
-		t.Errorf("priority: got %d, want Right", sel.Composites[0].Priority)
+func TestParseSelectorStructure(t *testing.T) {
+	cases := []struct {
+		input string
+		want  []Operand
+	}{
+		{"L:source.ts#meta.decorator.ts -comment", []Operand{names("source.ts", "meta.decorator.ts"), not(names("comment"))}},
+		{"a L: b", []Operand{names("a", "L:", "b")}},
+		{"x -a b", []Operand{names("x"), not(names("a", "b"))}},
+		{"(a, | b)", []Operand{or([]Operand{names("a")}, []Operand{names("b")})}},
+		{
+			"L:(meta.script.svelte | meta.style.svelte) (meta.lang.ts | meta.lang.typescript) - (meta source)",
+			[]Operand{
+				or([]Operand{names("meta.script.svelte")}, []Operand{names("meta.style.svelte")}),
+				or([]Operand{names("meta.lang.ts")}, []Operand{names("meta.lang.typescript")}),
+				not(or([]Operand{names("meta", "source")})),
+			},
+		},
 	}
-}
-
-func TestParseSelectorNoPriority(t *testing.T) {
-	sel, _ := ParseSelector("source.python")
-	if sel.Composites[0].Priority != PriorityNone {
-		t.Errorf("priority: got %d, want None", sel.Composites[0].Priority)
+	for _, tc := range cases {
+		if got := mustParse(t, tc.input).Composites[0].Operands; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q: got %+v, want %+v", tc.input, got, tc.want)
+		}
+	}
+	if n := len(mustParse(t, "L:source.ts, L:source.js, L:source.coffee").Composites); n != 3 {
+		t.Errorf("comma separated composites: got %d, want 3", n)
 	}
 }
 
 func TestSelectorMatchesBasic(t *testing.T) {
-	sel, _ := ParseSelector("L:source.js")
-	tests := []struct {
-		scopes []string
-		want   bool
-	}{
-		{[]string{"source.js"}, true},
-		{[]string{"source.js", "meta.function"}, true},
-		{[]string{"source.python"}, false},
-		{[]string{"text.html", "source.js.embedded"}, true},
+	checkMatches(t, []matchCase{
+		{"L:source.js", []string{"source.js"}, true},
+		{"L:source.js", []string{"source.js", "meta.function"}, true},
+		{"L:source.js", []string{"text.html", "source.js.embedded"}, true},
+		{"L:source.js", []string{"source.python"}, false},
+		{"L:source.js", []string{"source.jsx"}, false},
+		{"L:source.js", []string{""}, false},
+		{"L:text.html -comment.block", []string{"text.html", "meta.tag"}, true},
+		{"L:text.html -comment.block", []string{"text.html.basic", "comment.block.html"}, false},
+		{"L:source.ts#meta.decorator.ts -comment", []string{"source.ts.ng", "meta.decorator.ts", "meta.objectliteral.ts"}, true},
+		{"L:source.ts#meta.decorator.ts -comment", []string{"source.ts.ng", "meta.decorator.ts", "comment.line"}, false},
+	})
+	sel := mustParse(t, "x, R:a")
+	if ok, p := sel.Matches([]string{"a"}); !ok || p != PriorityRight {
+		t.Errorf("x, R:a on [a]: %v %d", ok, p)
 	}
-	for _, tc := range tests {
-		got, _ := sel.Matches(tc.scopes)
-		if got != tc.want {
-			t.Errorf("Matches(%v): got %v, want %v", tc.scopes, got, tc.want)
-		}
+	// The best matching composite sets the priority.
+	if ok, p := mustParse(t, "a, R:a").Matches([]string{"a"}); !ok || p != PriorityNone {
+		t.Errorf("a, R:a on [a]: %v %d", ok, p)
 	}
-}
-
-func TestSelectorMatchesNegation(t *testing.T) {
-	sel, _ := ParseSelector("L:text.html -comment.block")
-	tests := []struct {
-		scopes []string
-		want   bool
-	}{
-		{[]string{"text.html", "meta.tag"}, true},
-		{[]string{"text.html", "comment.block"}, false},
-		{[]string{"text.html.basic", "comment.block.html"}, false},
-		{[]string{"text.html"}, true},
+	sel = mustParse(t, "R:a, L:a b")
+	if ok, p := sel.Matches([]string{"a", "b"}); !ok || p != PriorityLeft {
+		t.Errorf("R:a, L:a b on [a b]: %v %d", ok, p)
 	}
-	for _, tc := range tests {
-		got, _ := sel.Matches(tc.scopes)
-		if got != tc.want {
-			t.Errorf("Matches(%v): got %v, want %v", tc.scopes, got, tc.want)
-		}
+	if ok, p := sel.Matches([]string{"a"}); !ok || p != PriorityRight {
+		t.Errorf("R:a, L:a b on [a]: %v %d", ok, p)
 	}
 }
 
-func TestSelectorMatchesGroup(t *testing.T) {
-	sel, _ := ParseSelector("L:(source.ts | source.js)")
-	tests := []struct {
-		scopes []string
-		want   bool
-	}{
-		{[]string{"source.ts"}, true},
-		{[]string{"source.js"}, true},
-		{[]string{"source.python"}, false},
+func TestSelectorNamesMatchAsAnOrderedSubsequence(t *testing.T) {
+	checkMatches(t, []matchCase{
+		{"a b", []string{"a", "x", "b"}, true},
+		{"a b", []string{"b", "a"}, false},
+		{"a b", []string{"a"}, false},
+		{"a a", []string{"a"}, false},
+		{"a a", []string{"a.b", "a"}, true},
+		{"a L: b", []string{"a", "L:", "b"}, true},
+		{"a L: b", []string{"a", "b"}, false},
+	})
+}
+
+func TestSelectorNegationTakesTheNextOperand(t *testing.T) {
+	checkMatches(t, []matchCase{
+		{"x -a b", []string{"x", "a"}, true},
+		{"x -a b", []string{"x", "b"}, true},
+		{"x -a b", []string{"x", "a", "b"}, false},
+		{"x - - a", []string{"x", "a"}, true},
+		{"x - - a", []string{"x"}, false},
+		{"-", []string{"a"}, false},
+		{"a -", []string{"a"}, false},
+	})
+}
+
+func TestSelectorGroupsMatchTheWholeStack(t *testing.T) {
+	blade := "L:(text.html.php.blade meta.tag - (comment.block.blade | meta.embedded.block.blade))"
+	glimmer := "L:source.gjs -comment -(string -meta.embedded)"
+	svelte := "L:meta.script.svelte - meta.lang - (meta source)"
+	checkMatches(t, []matchCase{
+		{"L:(source.ts | source.js)", []string{"source.js"}, true},
+		{"L:(source.ts | source.js)", []string{"source.python"}, false},
+		{svelte, []string{"source.svelte", "meta.script.svelte"}, true},
+		{svelte, []string{"source.svelte", "meta.script.svelte", "meta.embedded.block.svelte", "source.js"}, false},
+		{svelte, []string{"source.svelte", "meta.script.svelte", "meta.lang.ts"}, false},
+		// A positive group with a negation inside.
+		{blade, []string{"text.html.php.blade", "meta.tag.x"}, true},
+		{blade, []string{"text.html.php.blade"}, false},
+		{blade, []string{"meta.tag.x"}, false},
+		{blade, []string{"text.html.php.blade", "meta.tag.x", "comment.block.blade"}, false},
+		// A negated group with a negation inside.
+		{glimmer, []string{"source.gjs"}, true},
+		{glimmer, []string{"source.gjs", "string.quoted"}, false},
+		{glimmer, []string{"source.gjs", "string.template", "meta.embedded.x"}, true},
+		{glimmer, []string{"source.gjs", "meta.embedded.x", "comment.line"}, false},
+		// Separate operands match independently, in any order.
+		{"(a) (b)", []string{"a", "b"}, true},
+		{"(a) (b)", []string{"b", "a"}, true},
+		{"(a) (b)", []string{"a"}, false},
+	})
+}
+
+func TestSelectorEmptyConjunctionsMatchEverything(t *testing.T) {
+	checkMatches(t, []matchCase{
+		{"L:*", []string{"source.js"}, true},
+		{"L:*", nil, true},
+		{"R:", []string{"a"}, true},
+		{"*", []string{"a"}, false},
+		{"a, *", []string{"b"}, false},
+		{"a, L:*", []string{"b"}, true},
+		{", a", []string{"b"}, true},
+		{"(a | )", []string{"b"}, true},
+		{"(a | c)", []string{"b"}, false},
+		{"", []string{"a"}, false},
+	})
+	if n := len(mustParse(t, "*").Composites); n != 0 {
+		t.Errorf("* composites: %d, want 0", n)
 	}
-	for _, tc := range tests {
-		got, _ := sel.Matches(tc.scopes)
-		if got != tc.want {
-			t.Errorf("Matches(%v): got %v, want %v", tc.scopes, got, tc.want)
+	for input, want := range map[string]int{"a,": 1, "a, *": 1, "a ) , b": 1} {
+		if n := len(mustParse(t, input).Composites); n != want {
+			t.Errorf("%q composites: %d, want %d", input, n, want)
 		}
 	}
+	// A stray closing parenthesis ends the selector.
+	checkMatches(t, []matchCase{{"a ) , b", []string{"b"}, false}})
+}
+
+func TestSelectorToleratesGarbageAndDeepNesting(t *testing.T) {
+	if len(mustParse(t, "!!! ((( L: , | ) source.js").Composites) == 0 {
+		t.Error("garbage selector produced no composites")
+	}
+	mustParse(t, "é.ü -(x")
+	for _, input := range []string{
+		strings.Repeat("(", 10000),
+		strings.Repeat("-", 10000),
+		strings.Repeat("(", 10000) + "a" + strings.Repeat(")", 10000),
+		strings.Repeat("-(", 10000) + "a",
+	} {
+		mustParse(t, input).Matches([]string{"a", "b"})
+	}
+	nested := strings.Repeat("(", 60) + "a" + strings.Repeat(")", 60)
+	checkMatches(t, []matchCase{{nested, []string{"a"}, true}, {nested, []string{"b"}, false}})
+}
+
+func FuzzParseSelector(f *testing.F) {
+	for _, seed := range []string{
+		"L:source.js -comment",
+		"R:text.html - (comment.block, text.html meta.embedded, meta.tag.*.*.html)",
+		"L:(text.html.php.blade meta.tag - (comment.block.blade | meta.embedded.block.blade))",
+		"L:source.gjs -comment -(string -meta.embedded)",
+		"((( L: , | ) -",
+	} {
+		f.Add(seed)
+	}
+	scopes := []string{"text.html.php.blade", "meta.tag.x", "source.js", "comment.block"}
+	f.Fuzz(func(t *testing.T, input string) {
+		sel, err := ParseSelector(input)
+		if err != nil {
+			t.Fatalf("ParseSelector(%q): %v", input, err)
+		}
+		sel.Matches(scopes)
+		sel.Matches(nil)
+	})
 }
 
 func TestParseAllGrammarInjectionSelectors(t *testing.T) {
@@ -149,35 +280,16 @@ func TestParseAllGrammarInjectionSelectors(t *testing.T) {
 			continue
 		}
 		for selectorStr := range raw.Injections {
-			_, err := ParseSelector(selectorStr)
+			sel, err := ParseSelector(selectorStr)
 			if err != nil {
 				t.Errorf("%s: selector %q: %v", filepath.Base(path), selectorStr, err)
+				continue
+			}
+			if len(sel.Composites) == 0 || len(sel.Composites[0].Operands) == 0 {
+				t.Errorf("%s: selector %q parsed to nothing", filepath.Base(path), selectorStr)
 			}
 			totalSelectors++
 		}
 	}
 	t.Logf("parsed %d injection selectors across all grammars", totalSelectors)
-}
-
-func TestSelectorNegatedGroupSubsequence(t *testing.T) {
-	sel, err := ParseSelector("L:meta.script.svelte - meta.lang - (meta source)")
-	if err != nil {
-		t.Fatalf("ParseSelector: %v", err)
-	}
-
-	tests := []struct {
-		scopes []string
-		want   bool
-	}{
-		{[]string{"source.svelte", "meta.script.svelte"}, true},
-		{[]string{"source.svelte", "meta.script.svelte", "meta.embedded.block.svelte", "source.js"}, false},
-		{[]string{"source.svelte", "meta.script.svelte", "meta.lang.ts"}, false},
-	}
-
-	for _, tt := range tests {
-		matches, _ := sel.Matches(tt.scopes)
-		if matches != tt.want {
-			t.Errorf("Matches(%v) = %v, want %v", tt.scopes, matches, tt.want)
-		}
-	}
 }

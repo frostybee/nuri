@@ -3,6 +3,7 @@ package grammar
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/frostybee/nuri/internal/shared"
@@ -274,4 +275,39 @@ func loadTestGrammar(t *testing.T, name string) *Grammar {
 		t.Fatalf("parse %s: %v", name, err)
 	}
 	return g
+}
+
+func TestParseInjectionsKeepSourceOrder(t *testing.T) {
+	src := []byte(`{"scopeName": "source.t", "patterns": [], "injections": {
+		"R:source.t c": {"match": "c", "name": "c"},
+		"source.t a": {"match": "a", "name": "a"},
+		"L:source.t z": {"match": "z", "name": "z"},
+		"source.t a": {"match": "a2", "name": "a2"},
+		"source.t empty": {},
+		"source.t m": {"match": "m", "name": "m"}
+	}}`)
+	want := []string{"R:source.t c", "source.t a", "L:source.t z", "source.t m"}
+	for run := 0; run < 50; run++ {
+		g, err := ParseGrammar(src)
+		if err != nil {
+			t.Fatalf("ParseGrammar: %v", err)
+		}
+		var got []string
+		for _, inj := range g.Injections {
+			got = append(got, inj.RawSelector)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("run %d: injections %q, want %q", run, got, want)
+		}
+		// A repeated key keeps its first position and takes the later value.
+		if rule, ok := g.Injections[1].Rule.(*MatchRule); !ok || rule.Name != "a2" {
+			t.Fatalf("repeated key: got %#v", g.Injections[1].Rule)
+		}
+	}
+	if _, err := ParseGrammar([]byte(`{"scopeName": "source.t", "injections": null}`)); err != nil {
+		t.Errorf("null injections: %v", err)
+	}
+	if _, err := ParseGrammar([]byte(`{"scopeName": "source.t", "injections": []}`)); err == nil {
+		t.Error("array injections: want an error")
+	}
 }

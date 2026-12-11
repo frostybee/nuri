@@ -1,0 +1,16 @@
+{
+  "injections": true,
+  "themes": [
+    "github-light",
+    "github-dark"
+  ],
+  "grammars": [
+    "blade",
+    "edge",
+    "glimmer-js",
+    "glimmer-ts",
+    "jison"
+  ],
+  "samplesDir": "../../internal/fidelity/testdata/regressions/samples",
+  "outputDir": "../../internal/fidelity/testdata/regressions"
+}

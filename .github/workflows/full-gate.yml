@@ -32,7 +32,7 @@ jobs:
       - name: Generate full fixtures
         run: go run ./tools/devtool generate -- --config matrix.full.config.json
       - name: Run full golden tests
-        run: go test ./internal/fidelity/ -run "TestGoldenFidelityFull|TestCoreOnlyShipsGreen" -v -count=1
+        run: go test ./internal/fidelity/ -run "TestGoldenFidelityFull|TestCoreOnlyShipsGreen|TestGoldenFidelityRegressions" -v -count=1
       - name: Update FIDELITY.md
         run: go test ./internal/fidelity/ -run TestFidelityReport -v -count=1 -args -update
       - name: Commit FIDELITY.md if changed

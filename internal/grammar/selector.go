@@ -1,9 +1,6 @@
 package grammar
 
-import (
-	"strings"
-	"unicode"
-)
+import "strings"
 
 // Priority determines how an injection match interacts with grammar matches.
 type Priority int
@@ -14,106 +11,85 @@ const (
 	PriorityRight Priority = 1  // R: grammar wins ties
 )
 
-// Selector is a parsed injection selector.
-// Grammar: selector = composite (',' composite)*
+// Selector is a parsed injection selector, read and evaluated as vscode-textmate's
+// createMatchers does with nameMatcher.
+//
+// Grammar: selector = composite (',' composite)*, composite = priority? operand*,
+// operand = '-' operand? | '(' conjunction (('|' | ',')+ conjunction)* ')'? | name+.
 type Selector struct {
 	Composites []Composite
 }
 
-// Composite is a space-separated sequence of expressions (ancestor path).
-// Grammar: composite = ('L:' | 'R:')? expression+
+// Composite is one comma separated part of a selector. Every operand must match.
 type Composite struct {
-	Priority    Priority
-	Expressions []Expression
+	Priority Priority
+	Operands []Operand
 }
 
-// Expression is a scope filter with optional negation.
-// Grammar: expression = '-'? (group | scopePath)
-type Expression struct {
-	Negate bool
-	Group  *Group     // non-nil if parenthesized group
-	Path   *ScopePath // non-nil if plain scope path
+// OperandKind tells which fields of an Operand are set.
+type OperandKind int
+
+const (
+	// OperandNames holds consecutive scope names, matched as an ordered subsequence.
+	OperandNames OperandKind = iota
+	// OperandNot negates the operand after a minus sign; Negated is nil when there is none.
+	OperandNot
+	// OperandOr is a parenthesized group: one of its conjunctions must match.
+	OperandOr
+)
+
+// Operand is one term of a conjunction.
+type Operand struct {
+	Kind         OperandKind
+	Names        []string
+	Negated      *Operand
+	Alternatives [][]Operand
 }
 
-// Group is a parenthesized set of alternatives.
-// Grammar: group = '(' composite ('|' composite)* ')'
-type Group struct {
-	Alternatives []Composite
-}
+// maxSelectorDepth bounds group and negation nesting. A deeper operand parses as
+// missing, so a hostile selector cannot exhaust the stack.
+const maxSelectorDepth = 64
 
-// ScopePath is a dotted scope name like "source.js" or "meta.function".
-type ScopePath struct {
-	Scope string
-}
-
-// Matches tests whether this selector matches the given scope stack.
-// Returns true and the priority if any composite matches.
+// Matches tests whether this selector matches the given scope stack, outermost first.
+// It returns true and the best (lowest) priority among the matching composites.
+// vscode-textmate makes every composite its own injection and sorts them by priority,
+// so the best matching composite decides where the rule is tried.
 func (s *Selector) Matches(scopes []string) (bool, Priority) {
+	matched := false
+	best := PriorityRight
 	for _, c := range s.Composites {
-		if c.matches(scopes) {
-			return true, c.Priority
+		if allMatch(c.Operands, scopes) {
+			matched = true
+			best = min(best, c.Priority)
 		}
 	}
-	return false, PriorityNone
+	if !matched {
+		return false, PriorityNone
+	}
+	return true, best
 }
 
-func (c *Composite) matches(scopes []string) bool {
-	if len(c.Expressions) == 0 {
-		return false
-	}
-
-	// Split into positive and negative expressions.
-	var positive []Expression
-	var negative []Expression
-	for _, expr := range c.Expressions {
-		if expr.Negate {
-			negative = append(negative, expr)
-		} else {
-			positive = append(positive, expr)
-		}
-	}
-
-	// Check negative expressions against the full scope stack.
-	// vscode-textmate's nameMatcher requires all identifiers in a
-	// conjunction to match as an ordered subsequence — not per-scope.
-	for _, neg := range negative {
-		if neg.matchesStack(scopes) {
+// allMatch evaluates a conjunction the way vscode-textmate does with every, so a
+// conjunction without operands (L:* where the star is not a token) matches any stack.
+func allMatch(operands []Operand, scopes []string) bool {
+	for i := range operands {
+		if !operands[i].matches(scopes) {
 			return false
 		}
 	}
-
-	// Positive expressions must match as a subsequence of the scope stack
-	// (right to left: last positive expression matches deepest scope).
-	if len(positive) == 0 {
-		return true
-	}
-
-	posIdx := len(positive) - 1
-	for scopeIdx := len(scopes) - 1; scopeIdx >= 0 && posIdx >= 0; scopeIdx-- {
-		if positive[posIdx].matchesSingle(scopes[scopeIdx]) {
-			posIdx--
-		}
-	}
-
-	return posIdx < 0
+	return true
 }
 
-func (e *Expression) matchesSingle(scope string) bool {
-	if e.Group != nil {
-		return e.Group.matchesSingle(scope)
-	}
-	if e.Path != nil {
-		return scopeMatches(e.Path.Scope, scope)
-	}
-	return false
-}
-
-func (g *Group) matchesSingle(scope string) bool {
-	for _, alt := range g.Alternatives {
-		// For a group used in single-scope context, check if any alternative
-		// has a single positive expression that matches
-		for _, expr := range alt.Expressions {
-			if !expr.Negate && expr.matchesSingle(scope) {
+func (o *Operand) matches(scopes []string) bool {
+	switch o.Kind {
+	case OperandNames:
+		return namesMatch(o.Names, scopes)
+	case OperandNot:
+		// A minus sign with nothing after it never matches.
+		return o.Negated != nil && !o.Negated.matches(scopes)
+	case OperandOr:
+		for _, conjunction := range o.Alternatives {
+			if allMatch(conjunction, scopes) {
 				return true
 			}
 		}
@@ -121,182 +97,195 @@ func (g *Group) matchesSingle(scope string) bool {
 	return false
 }
 
-// matchesStack checks if this expression matches against the full scope stack.
-func (e *Expression) matchesStack(scopes []string) bool {
-	if e.Group != nil {
-		return e.Group.matchesStack(scopes)
-	}
-	if e.Path != nil {
-		for _, scope := range scopes {
-			if scopeMatches(e.Path.Scope, scope) {
-				return true
+// namesMatch reports whether names appear in order as a subsequence of scopes.
+func namesMatch(names, scopes []string) bool {
+	next := 0
+	for _, name := range names {
+		found := false
+		for next < len(scopes) {
+			scope := scopes[next]
+			next++
+			if scopeMatches(name, scope) {
+				found = true
+				break
 			}
 		}
+		if !found {
+			return false
+		}
 	}
-	return false
+	return true
 }
 
-func (g *Group) matchesStack(scopes []string) bool {
-	for _, alt := range g.Alternatives {
-		if alt.matchesAsSubsequence(scopes) {
+// scopeMatches checks if selector is scope or a prefix of it ending at a dot.
+func scopeMatches(selector, scope string) bool {
+	if scope == "" || !strings.HasPrefix(scope, selector) {
+		return false
+	}
+	return len(scope) == len(selector) || scope[len(selector)] == '.'
+}
+
+// ParseSelector parses an injection selector. It is lenient and never fails: bytes
+// outside the token set are skipped and unterminated groups are tolerated.
+func ParseSelector(input string) (*Selector, error) {
+	p := &selectorParser{tokens: tokenizeSelector(input)}
+	return p.parseSelector(), nil
+}
+
+func isNameByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' ||
+		b == '_' || b == '.' || b == ':'
+}
+
+// tokenizeSelector returns the tokens of the vscode-textmate selector regex
+// ([LR]:|[\w\.:][\w\.:\-]*|[\,\|\-\(\)]) with an ASCII word class. Bytes that no
+// alternative matches at are skipped.
+func tokenizeSelector(input string) []string {
+	var tokens []string
+	for pos := 0; pos < len(input); {
+		b := input[pos]
+		n := 0
+		switch {
+		case (b == 'L' || b == 'R') && pos+1 < len(input) && input[pos+1] == ':':
+			n = 2
+		case isNameByte(b):
+			n = 1
+			for pos+n < len(input) && (isNameByte(input[pos+n]) || input[pos+n] == '-') {
+				n++
+			}
+		case b == ',' || b == '|' || b == '-' || b == '(' || b == ')':
+			n = 1
+		default:
+			pos++
+			continue
+		}
+		tokens = append(tokens, input[pos:pos+n])
+		pos += n
+	}
+	return tokens
+}
+
+// isName mirrors isIdentifier: any token with a word character, dot or colon, which
+// includes L: and R: when they do not start a composite.
+func isName(token string) bool {
+	for i := 0; i < len(token); i++ {
+		if isNameByte(token[i]) {
 			return true
 		}
 	}
 	return false
 }
 
-// matchesAsSubsequence checks if all positive path expressions in this
-// composite match as an ordered subsequence of the scope stack.
-// Mirrors vscode-textmate's nameMatcher (grammar.ts:71-85).
-func (c *Composite) matchesAsSubsequence(scopes []string) bool {
-	var paths []string
-	for _, expr := range c.Expressions {
-		if !expr.Negate && expr.Path != nil {
-			paths = append(paths, expr.Path.Scope)
-		}
-	}
-	if len(paths) == 0 {
-		return true
-	}
-	pathIdx := 0
-	for _, scope := range scopes {
-		if scopeMatches(paths[pathIdx], scope) {
-			pathIdx++
-			if pathIdx >= len(paths) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// scopeMatches checks if selector is a prefix of scope at a dot boundary.
-func scopeMatches(selector, scope string) bool {
-	if !strings.HasPrefix(scope, selector) {
-		return false
-	}
-	if len(scope) == len(selector) {
-		return true
-	}
-	return scope[len(selector)] == '.'
-}
-
-// ParseSelector parses an injection selector string.
-func ParseSelector(input string) (*Selector, error) {
-	p := &selectorParser{input: input}
-	sel := p.parseSelector()
-	return sel, nil
-}
-
 type selectorParser struct {
-	input string
-	pos   int
+	tokens []string
+	pos    int
+	depth  int
+}
+
+func (p *selectorParser) token() (string, bool) {
+	if p.pos >= len(p.tokens) {
+		return "", false
+	}
+	return p.tokens[p.pos], true
+}
+
+func (p *selectorParser) is(want string) bool {
+	tok, ok := p.token()
+	return ok && tok == want
 }
 
 func (p *selectorParser) parseSelector() *Selector {
 	sel := &Selector{}
-	sel.Composites = append(sel.Composites, p.parseComposite())
-	for p.peek() == ',' {
-		p.advance()
-		p.skipSpaces()
-		sel.Composites = append(sel.Composites, p.parseComposite())
+	for {
+		tok, ok := p.token()
+		if !ok {
+			break
+		}
+		// Any two byte token ending in a colon is a priority; letters other than L
+		// and R give none.
+		priority := PriorityNone
+		if len(tok) == 2 && tok[1] == ':' {
+			p.pos++
+			switch tok {
+			case "L:":
+				priority = PriorityLeft
+			case "R:":
+				priority = PriorityRight
+			}
+		}
+		sel.Composites = append(sel.Composites, Composite{
+			Priority: priority,
+			Operands: p.parseConjunction(),
+		})
+		if !p.is(",") {
+			break
+		}
+		p.pos++
 	}
 	return sel
 }
 
-func (p *selectorParser) parseComposite() Composite {
-	p.skipSpaces()
-	c := Composite{}
-
-	// Check for L: or R: prefix
-	if p.hasPrefix("L:") {
-		c.Priority = PriorityLeft
-		p.pos += 2
-		p.skipSpaces()
-	} else if p.hasPrefix("R:") {
-		c.Priority = PriorityRight
-		p.pos += 2
-		p.skipSpaces()
-	}
-
-	for p.pos < len(p.input) && p.peek() != ',' && p.peek() != ')' && p.peek() != '|' {
-		expr := p.parseExpression()
-		c.Expressions = append(c.Expressions, expr)
-		p.skipSpaces()
-	}
-	return c
-}
-
-func (p *selectorParser) parseExpression() Expression {
-	p.skipSpaces()
-	expr := Expression{}
-
-	if p.peek() == '-' {
-		expr.Negate = true
-		p.advance()
-		p.skipSpaces()
-	}
-
-	if p.peek() == '(' {
-		expr.Group = p.parseGroup()
-	} else {
-		scope := p.parseScopePath()
-		expr.Path = &ScopePath{Scope: scope}
-	}
-	return expr
-}
-
-func (p *selectorParser) parseGroup() *Group {
-	p.advance() // skip '('
-	p.skipSpaces()
-	g := &Group{}
-	g.Alternatives = append(g.Alternatives, p.parseComposite())
-	for p.peek() == '|' || p.peek() == ',' {
-		p.advance()
-		p.skipSpaces()
-		g.Alternatives = append(g.Alternatives, p.parseComposite())
-	}
-	if p.peek() == ')' {
-		p.advance()
-	}
-	return g
-}
-
-func (p *selectorParser) parseScopePath() string {
-	start := p.pos
-	for p.pos < len(p.input) {
-		ch := p.input[p.pos]
-		if ch == '.' || ch == '-' || ch == '_' || ch == '*' || ch == '#' ||
-			(ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-			(ch >= '0' && ch <= '9') {
-			p.pos++
-		} else {
-			break
+func (p *selectorParser) parseConjunction() []Operand {
+	var operands []Operand
+	for {
+		op, ok := p.parseOperand()
+		if !ok {
+			return operands
 		}
+		operands = append(operands, op)
 	}
-	return p.input[start:p.pos]
 }
 
-func (p *selectorParser) peek() byte {
-	p.skipSpaces()
-	if p.pos >= len(p.input) {
-		return 0
+func (p *selectorParser) parseOperand() (Operand, bool) {
+	tok, ok := p.token()
+	if !ok {
+		return Operand{}, false
 	}
-	return p.input[p.pos]
-}
-
-func (p *selectorParser) advance() {
-	if p.pos < len(p.input) {
+	if (tok == "-" || tok == "(") && p.depth >= maxSelectorDepth {
+		return Operand{}, false
+	}
+	switch {
+	case tok == "-":
 		p.pos++
-	}
-}
-
-func (p *selectorParser) skipSpaces() {
-	for p.pos < len(p.input) && unicode.IsSpace(rune(p.input[p.pos])) {
+		p.depth++
+		negated, ok := p.parseOperand()
+		p.depth--
+		op := Operand{Kind: OperandNot}
+		if ok {
+			op.Negated = &negated
+		}
+		return op, true
+	case tok == "(":
 		p.pos++
+		p.depth++
+		op := p.parseInnerExpression()
+		p.depth--
+		if p.is(")") {
+			p.pos++
+		}
+		return op, true
+	case isName(tok):
+		var names []string
+		for {
+			t, ok := p.token()
+			if !ok || !isName(t) {
+				break
+			}
+			names = append(names, t)
+			p.pos++
+		}
+		return Operand{Kind: OperandNames, Names: names}, true
 	}
+	return Operand{}, false
 }
 
-func (p *selectorParser) hasPrefix(prefix string) bool {
-	return strings.HasPrefix(p.input[p.pos:], prefix)
+func (p *selectorParser) parseInnerExpression() Operand {
+	alternatives := [][]Operand{p.parseConjunction()}
+	for p.is("|") || p.is(",") {
+		for p.is("|") || p.is(",") {
+			p.pos++
+		}
+		alternatives = append(alternatives, p.parseConjunction())
+	}
+	return Operand{Kind: OperandOr, Alternatives: alternatives}
 }

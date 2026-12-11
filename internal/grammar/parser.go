@@ -1,19 +1,20 @@
 package grammar
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 )
 
 // rawGrammar is the top-level JSON structure of a TextMate grammar file.
 type rawGrammar struct {
-	ScopeName         string             `json:"scopeName"`
-	Name              string             `json:"name"`
-	Patterns          []rawRule          `json:"patterns"`
-	Repository        json.RawMessage    `json:"repository"`
-	Injections        map[string]rawRule `json:"injections"`
-	InjectTo          []string           `json:"injectTo"`
-	InjectionSelector string             `json:"injectionSelector"`
+	ScopeName         string          `json:"scopeName"`
+	Name              string          `json:"name"`
+	Patterns          []rawRule       `json:"patterns"`
+	Repository        json.RawMessage `json:"repository"`
+	Injections        rawInjections   `json:"injections"`
+	InjectTo          []string        `json:"injectTo"`
+	InjectionSelector string          `json:"injectionSelector"`
 }
 
 // ParseGrammar parses a TextMate grammar JSON file into a Grammar.
@@ -224,12 +225,60 @@ func parseRepository(rawRepo json.RawMessage, ids *idCounter) (map[string]Rule, 
 	return repo, nil
 }
 
-func parseInjections(raw map[string]rawRule, ids *idCounter) ([]Injection, error) {
+// rawInjection is one entry of a grammar's injections object.
+type rawInjection struct {
+	Selector string
+	Rule     rawRule
+}
+
+// rawInjections keeps the injections object in source order. vscode-textmate tries
+// injections of equal priority in that order, and a Go map would randomize it.
+type rawInjections []rawInjection
+
+// UnmarshalJSON reads the object key by key. A repeated key keeps its first position
+// and takes the later value, as a JavaScript object does.
+func (r *rawInjections) UnmarshalJSON(data []byte) error {
+	*r = nil
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if tok == nil {
+		return nil
+	}
+	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+		return fmt.Errorf("injections: expected an object")
+	}
+	index := make(map[string]int)
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key, _ := keyTok.(string)
+		var rule rawRule
+		if err := dec.Decode(&rule); err != nil {
+			return fmt.Errorf("injection[%s]: %w", key, err)
+		}
+		if i, seen := index[key]; seen {
+			(*r)[i].Rule = rule
+			continue
+		}
+		index[key] = len(*r)
+		*r = append(*r, rawInjection{Selector: key, Rule: rule})
+	}
+	_, err = dec.Token()
+	return err
+}
+
+func parseInjections(raw rawInjections, ids *idCounter) ([]Injection, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
 	injections := make([]Injection, 0, len(raw))
-	for selectorStr, rr := range raw {
+	for _, entry := range raw {
+		selectorStr, rr := entry.Selector, entry.Rule
 		r, err := parseRule(rr, ids)
 		if err != nil {
 			return nil, fmt.Errorf("injection[%s]: %w", selectorStr, err)

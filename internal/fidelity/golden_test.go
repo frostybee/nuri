@@ -25,6 +25,7 @@ var (
 	goldenFullDir        = shared.FixtureGoldenFullDir
 	goldenThemeStressDir = shared.FixtureGoldenThemeStressDir
 	goldenAllDir         = shared.FixtureGoldenAllDir
+	regressionsDir       = shared.FixtureRegressionsDir
 )
 
 // updateReport regenerates FIDELITY.md when passed via -args -update.
@@ -96,6 +97,15 @@ func TestGoldenFidelityThemeStress(t *testing.T) {
 
 func TestGoldenFidelityAll(t *testing.T) {
 	runGoldenSuiteWithFS(t, goldenAllDir, full.FS())
+}
+
+// TestGoldenFidelityRegressions runs the tracked fixtures for inputs the generated
+// matrices do not cover. Every triple must be identical, so any diff fails the test.
+func TestGoldenFidelityRegressions(t *testing.T) {
+	if _, err := os.Stat(regressionsDir); err != nil {
+		t.Fatalf("regression fixtures missing: %v", err)
+	}
+	runGoldenSuiteWithFS(t, regressionsDir, full.FS())
 }
 
 // auxiliaryGrammars are grammars included via $include from parent grammars.

@@ -85,8 +85,10 @@ jobs:
         run: go run ./tools/devtool verify
       - name: Generate fixtures
         run: go run ./tools/devtool generate
+      - name: Generate regression fixtures
+        run: go run ./tools/devtool generate -- --config ../../internal/fidelity/testdata/regressions/samples/regressions.config.json
       - name: Assert fixtures unchanged
-        run: git diff --exit-code internal/fidelity/testdata/golden/
+        run: git diff --exit-code internal/fidelity/testdata/golden/ internal/fidelity/testdata/regressions/
 
   benchmarks:
     name: Benchmarks

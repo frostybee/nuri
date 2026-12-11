@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Shiki's fallback colors:** a theme with neither a usable rule without scope nor `editor.foreground` / `editor.background` now defaults to Shiki's fallbacks for its type (`#bbbbbb` on `#1e1e1e` for dark, `#333333` on `#fffffe` for light) instead of `#000000`. This changes plain-text token colors for Aurora X, Horizon, Horizon Bright and Synthwave '84, which now match Shiki.
 
+### Fixed
+
+- **Injection selectors match as in vscode-textmate:** a parenthesized group in an injection selector was checked against one scope at a time, ignoring the negations inside it, and a minus sign negated a single scope instead of the whole run of names after it. Selectors are now parsed and matched as vscode-textmate's `matcher.ts` does. Blade and Edge no longer highlight `{{ }}` echoes and directives inside comments and embedded blocks, Jison no longer highlights `$$` inside strings and comments of an action, and Glimmer (`glimmer-js`, `glimmer-ts`) now highlights a `<template>` inside a template literal substitution. An empty selector such as `L:*` now matches every scope, as in vscode-textmate. New tracked regression fixtures cover these cases.
+- **Injections are tried in vscode-textmate's order:** a grammar's injections were read into a Go map, so their order changed from run to run, and two injections matching at the same position could give different tokens on different runs. Injections now keep their order from the grammar file and are tried sorted by priority (`L:` first, `R:` last), with the first one tried keeping a tie, as vscode-textmate does. A selector with several comma-separated parts takes the best priority among the parts that match.
+
 ## [1.1.0] - 2026-12-07
 
 Token colors change for several bundled themes (see Fixed) and for the grammars and themes that changed upstream (see Changed), so this is a minor release.

@@ -328,6 +328,42 @@ func TestInjectionPriorityRight(t *testing.T) {
 	assertNoTokenScope(t, tokens, "injected.word.test")
 }
 
+func TestInjectionOrderPlainBeforeRight(t *testing.T) {
+	ctx := context.Background()
+	g := loadMiniGrammar(t, "injection_order_right_before_plain.json")
+	onigLib := newTestOnigLib(t)
+
+	result, err := Tokenize(ctx, []byte("abc"), g, onigLib, TokenizeOptions{})
+	if err != nil {
+		t.Fatalf("Tokenize: %v", err)
+	}
+
+	tokens := result.Lines[0]
+	dumpTokens(t, tokens)
+
+	// Injections are tried stably sorted by priority, so the plain injection is tried
+	// before the R: one listed above it and keeps the tie.
+	assertTokenScope(t, tokens, "plain.word.test", "abc")
+	assertNoTokenScope(t, tokens, "right.word.test")
+}
+
+func TestInjectionStarSelector(t *testing.T) {
+	ctx := context.Background()
+	g := loadMiniGrammar(t, "injection_star_selector.json")
+	onigLib := newTestOnigLib(t)
+
+	result, err := Tokenize(ctx, []byte("abc"), g, onigLib, TokenizeOptions{})
+	if err != nil {
+		t.Fatalf("Tokenize: %v", err)
+	}
+
+	tokens := result.Lines[0]
+	dumpTokens(t, tokens)
+
+	// L:* has an empty conjunction, which matches every scope stack.
+	assertTokenScope(t, tokens, "injected.word.test", "abc")
+}
+
 func TestInjectionNegation(t *testing.T) {
 	ctx := context.Background()
 	g := loadMiniGrammar(t, "injection_negation.json")

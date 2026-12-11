@@ -2,6 +2,7 @@ package tokenizer
 
 import (
 	"context"
+	"slices"
 
 	"github.com/frostybee/nuri/internal/grammar"
 	"github.com/frostybee/nuri/internal/oniguruma"
@@ -41,9 +42,18 @@ func collectInjections(g *grammar.Grammar, resolver grammar.GrammarResolver) []g
 	return all
 }
 
-// matchInjections finds the best injection match for the current scope stack.
-// Compilation is memoized per injection index; selector matching stays
-// per-position because it depends on the live scope stack.
+// injectionHit is an injection whose selector matches the current scope stack.
+type injectionHit struct {
+	index    int
+	priority grammar.Priority
+}
+
+// matchInjections finds the best injection match for the current scope stack, as
+// vscode-textmate does: injections are tried stably sorted by priority (L first,
+// R last, source order within each), a later injection replaces the best only when
+// it starts strictly earlier, and the search stops at a match starting at pos.
+// Compilation is memoized per injection index; selector matching stays per position
+// because it depends on the live scope stack.
 func matchInjections(
 	ctx context.Context,
 	injections []grammar.Injection,
@@ -59,20 +69,28 @@ func matchInjections(
 	}
 
 	scopeSlice := state.scopeSlice()
-	var bestResult *matchResult
-	var bestPriority grammar.Priority
-	bestStart := len(line) + 1
-
+	var buf [16]injectionHit
+	hits := buf[:0]
 	for i := range injections {
 		inj := &injections[i]
 		if inj.Selector == nil {
 			continue
 		}
-		matches, priority := inj.Selector.Matches(scopeSlice)
-		if !matches {
-			continue
+		if matches, priority := inj.Selector.Matches(scopeSlice); matches {
+			hits = append(hits, injectionHit{index: i, priority: priority})
 		}
+	}
+	slices.SortStableFunc(hits, func(a, b injectionHit) int {
+		return int(a.priority) - int(b.priority)
+	})
 
+	var bestResult *matchResult
+	var bestPriority grammar.Priority
+	bestStart := len(line) + 1
+
+	for _, hit := range hits {
+		i, priority := hit.index, hit.priority
+		inj := &injections[i]
 		entry := memo.getOrCompileInjection(ctx, i, inj, g)
 		if entry.err != nil || len(entry.rules) == 0 {
 			continue
@@ -84,10 +102,14 @@ func matchInjections(
 		}
 
 		matchStart := mr.match.Captures[0].Start
-		if matchStart < bestStart || (matchStart == bestStart && priority == grammar.PriorityLeft && bestPriority != grammar.PriorityLeft) {
-			bestStart = matchStart
-			bestResult = mr
-			bestPriority = priority
+		if matchStart >= bestStart {
+			continue
+		}
+		bestStart = matchStart
+		bestResult = mr
+		bestPriority = priority
+		if matchStart == pos {
+			break
 		}
 	}
 
