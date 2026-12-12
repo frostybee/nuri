@@ -1,0 +1,7 @@
+msgid "a"
+msgstr "b"
+
+# c
+msgid ""
+"long"
+msgstr "x"

@@ -1,0 +1,437 @@
+{
+  "vsctmVersion": "9.3.2",
+  "grammar": "pug",
+  "grammarSourceHash": "sha256:1cb9c1b4ae77d036d942ab665461a62cc0fbbbcfe30e68b71b9d94d659ee6625",
+  "injections": true,
+  "source": "div\n  script(type='text/javascript').\n  if youAreUsingPug\n    p ok\n",
+  "themes": {
+    "github-dark": {
+      "tokens": [
+        [
+          {
+            "start": 0,
+            "end": 3,
+            "text": "div",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "entity.name.tag.pug"
+            ],
+            "color": "#85E89D",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 2,
+            "text": "  ",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 2,
+            "end": 8,
+            "text": "script",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "entity.name.tag.pug"
+            ],
+            "color": "#85E89D",
+            "fontStyle": 0
+          },
+          {
+            "start": 8,
+            "end": 9,
+            "text": "(",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "constant.name.attribute.tag.pug"
+            ],
+            "color": "#79B8FF",
+            "fontStyle": 0
+          },
+          {
+            "start": 9,
+            "end": 13,
+            "text": "type",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "entity.other.attribute-name.tag.pug"
+            ],
+            "color": "#B392F0",
+            "fontStyle": 0
+          },
+          {
+            "start": 13,
+            "end": 14,
+            "text": "=",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "attribute_value"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 14,
+            "end": 15,
+            "text": "'",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "attribute_value",
+              "string.quoted.single.js",
+              "punctuation.definition.string.begin.js"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 15,
+            "end": 30,
+            "text": "text/javascript",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "attribute_value",
+              "string.quoted.single.js"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 30,
+            "end": 31,
+            "text": "'",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "attribute_value",
+              "string.quoted.single.js",
+              "punctuation.definition.string.end.js"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 31,
+            "end": 32,
+            "text": ")",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "constant.name.attribute.tag.pug"
+            ],
+            "color": "#79B8FF",
+            "fontStyle": 0
+          },
+          {
+            "start": 32,
+            "end": 33,
+            "text": ".",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.attribute.directive.vue",
+              "punctuation.attribute-shorthand.bind.html.vue"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 19,
+            "text": "  if youAreUsingPug",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 4,
+            "text": "    ",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 4,
+            "end": 5,
+            "text": "p",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "variable.other.readwrite.js"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 5,
+            "end": 6,
+            "text": " ",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 8,
+            "text": "ok",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "variable.other.readwrite.js"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          }
+        ]
+      ],
+      "html": ""
+    },
+    "github-light": {
+      "tokens": [
+        [
+          {
+            "start": 0,
+            "end": 3,
+            "text": "div",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "entity.name.tag.pug"
+            ],
+            "color": "#22863A",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 2,
+            "text": "  ",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 2,
+            "end": 8,
+            "text": "script",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "entity.name.tag.pug"
+            ],
+            "color": "#22863A",
+            "fontStyle": 0
+          },
+          {
+            "start": 8,
+            "end": 9,
+            "text": "(",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "constant.name.attribute.tag.pug"
+            ],
+            "color": "#005CC5",
+            "fontStyle": 0
+          },
+          {
+            "start": 9,
+            "end": 13,
+            "text": "type",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "entity.other.attribute-name.tag.pug"
+            ],
+            "color": "#6F42C1",
+            "fontStyle": 0
+          },
+          {
+            "start": 13,
+            "end": 14,
+            "text": "=",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "attribute_value"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 14,
+            "end": 15,
+            "text": "'",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "attribute_value",
+              "string.quoted.single.js",
+              "punctuation.definition.string.begin.js"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 15,
+            "end": 30,
+            "text": "text/javascript",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "attribute_value",
+              "string.quoted.single.js"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 30,
+            "end": 31,
+            "text": "'",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "attribute_value",
+              "string.quoted.single.js",
+              "punctuation.definition.string.end.js"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 31,
+            "end": 32,
+            "text": ")",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.tag.other",
+              "constant.name.attribute.tag.pug"
+            ],
+            "color": "#005CC5",
+            "fontStyle": 0
+          },
+          {
+            "start": 32,
+            "end": 33,
+            "text": ".",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "meta.attribute.directive.vue",
+              "punctuation.attribute-shorthand.bind.html.vue"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 19,
+            "text": "  if youAreUsingPug",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 4,
+            "text": "    ",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 4,
+            "end": 5,
+            "text": "p",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "variable.other.readwrite.js"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 5,
+            "end": 6,
+            "text": " ",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 8,
+            "text": "ok",
+            "scopes": [
+              "text.pug",
+              "meta.tag.other",
+              "variable.other.readwrite.js"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          }
+        ]
+      ],
+      "html": ""
+    }
+  }
+}

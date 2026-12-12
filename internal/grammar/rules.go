@@ -16,6 +16,9 @@ type CaptureRule struct {
 	ID       RuleID
 	Name     string
 	Patterns []Rule
+	// ScopeRepository is the repository in force where the rule is defined, when that
+	// is not the grammar's root repository. See RepositoryFor.
+	ScopeRepository map[string]Rule
 }
 
 func (r *CaptureRule) GetID() RuleID { return r.ID }
@@ -53,6 +56,7 @@ type BeginEndRule struct {
 	Patterns               []Rule
 	ApplyEndPatternLast    bool
 	NeedsBeginCaptureTexts bool
+	ScopeRepository        map[string]Rule
 }
 
 func (r *BeginEndRule) GetID() RuleID { return r.ID }
@@ -84,6 +88,7 @@ type BeginWhileRule struct {
 	WhileCaptures          Captures
 	Patterns               []Rule
 	NeedsBeginCaptureTexts bool
+	ScopeRepository        map[string]Rule
 }
 
 func (r *BeginWhileRule) GetID() RuleID { return r.ID }
@@ -91,9 +96,9 @@ func (r *BeginWhileRule) GetID() RuleID { return r.ID }
 // WhileRule is created at match time from a BeginWhileRule.
 // It holds the resolved while pattern for per-line checking.
 type WhileRule struct {
-	ID           RuleID
-	Parent       *BeginWhileRule
-	WhilePattern string // after backref substitution
+	ID            RuleID
+	Parent        *BeginWhileRule
+	WhilePattern  string // after backref substitution
 	WhileCaptures Captures
 }
 
@@ -122,6 +127,9 @@ type CollectionRule struct {
 	ID         RuleID
 	Patterns   []Rule
 	Repository map[string]Rule
+	// ScopeRepository is the repository in force for the rule's patterns, its own
+	// Repository included, when that is not the grammar's root repository.
+	ScopeRepository map[string]Rule
 }
 
 func (r *CollectionRule) GetID() RuleID { return r.ID }

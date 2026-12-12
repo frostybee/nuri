@@ -36,6 +36,7 @@ func collectInjections(g *grammar.Grammar, resolver grammar.GrammarResolver) []g
 			RawSelector: "",
 			Selector:    ext.InjectionSelector,
 			Rule:        &grammar.CollectionRule{Patterns: ext.Patterns},
+			Grammar:     ext,
 		})
 	}
 

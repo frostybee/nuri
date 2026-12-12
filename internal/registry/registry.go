@@ -74,6 +74,14 @@ func (r *Registry) GetGrammarByScope(scope string) (*grammar.Grammar, error) {
 	return r.grammars.GetByScope(scope)
 }
 
+// GetInjectors satisfies grammar.InjectionProvider, so grammars that declare injectTo
+// are injected into their target grammars during tokenization.
+func (r *Registry) GetInjectors(targetScope string) ([]*grammar.Grammar, error) {
+	return r.grammars.GetInjectors(targetScope)
+}
+
+var _ grammar.InjectionProvider = (*Registry)(nil)
+
 // LoadedLanguages returns the names of all currently cached grammars.
 func (r *Registry) LoadedLanguages() []string {
 	return r.grammars.LoadedGrammars()

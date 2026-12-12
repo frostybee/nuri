@@ -46,6 +46,7 @@ func Tokenize(
 	}
 
 	memo := newCompileMemo(onigLib, res)
+	memo.base = g
 
 	state := newStateStack(nil, g.ScopeName)
 

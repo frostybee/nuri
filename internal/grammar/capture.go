@@ -82,7 +82,7 @@ type rawRule struct {
 	Name                string          `json:"name"`
 	ContentName         string          `json:"contentName"`
 	Match               string          `json:"match"`
-	Begin               string          `json:"begin"`
+	Begin               *string         `json:"begin"`
 	End                 string          `json:"end"`
 	While               string          `json:"while"`
 	Include             string          `json:"include"`

@@ -44,19 +44,30 @@ type resolveResult struct {
 // for include resolution ($self, $base, #key). The resolver is optional
 // (nil skips cross-grammar includes).
 func CompilePatterns(rules []Rule, grammar *Grammar, repo map[string]Rule, visited map[RuleID]bool, resolver GrammarResolver) (*CompileResult, error) {
+	return CompilePatternsWithBase(rules, grammar, repo, grammar, visited, resolver)
+}
+
+// CompilePatternsWithBase is CompilePatterns with an explicit base grammar, the one
+// tokenization started with. A $base include resolves to the base grammar's patterns,
+// as in vscode-textmate, while $self stays the grammar the rule belongs to. The two
+// differ once a grammar is reached through an include from another grammar.
+func CompilePatternsWithBase(rules []Rule, grammar *Grammar, repo map[string]Rule, base *Grammar, visited map[RuleID]bool, resolver GrammarResolver) (*CompileResult, error) {
 	if visited == nil {
 		visited = make(map[RuleID]bool)
 	}
+	if base == nil {
+		base = grammar
+	}
 	result := &CompileResult{}
 	for _, rule := range rules {
-		if err := compileRule(rule, grammar, repo, visited, resolver, result); err != nil {
+		if err := compileRule(rule, grammar, repo, base, visited, resolver, result); err != nil {
 			return nil, err
 		}
 	}
 	return result, nil
 }
 
-func compileRule(rule Rule, g *Grammar, repo map[string]Rule, visited map[RuleID]bool, resolver GrammarResolver, result *CompileResult) error {
+func compileRule(rule Rule, g *Grammar, repo map[string]Rule, base *Grammar, visited map[RuleID]bool, resolver GrammarResolver, result *CompileResult) error {
 	switch r := rule.(type) {
 	case *MatchRule:
 		if r.Match != "" {
@@ -68,7 +79,7 @@ func compileRule(rule Rule, g *Grammar, repo map[string]Rule, visited map[RuleID
 		}
 
 	case *BeginEndRule:
-		if r.Begin != "" && !allPatternsUnresolvable(r.Patterns, g, repo, visited, resolver) {
+		if !isHollow(r, g, repo, resolver, map[Rule]bool{}) {
 			result.Rules = append(result.Rules, CompiledRule{
 				Pattern: []byte(r.Begin),
 				Rule:    r,
@@ -77,7 +88,7 @@ func compileRule(rule Rule, g *Grammar, repo map[string]Rule, visited map[RuleID
 		}
 
 	case *BeginWhileRule:
-		if r.Begin != "" && !allPatternsUnresolvable(r.Patterns, g, repo, visited, resolver) {
+		if !isHollow(r, g, repo, resolver, map[Rule]bool{}) {
 			result.Rules = append(result.Rules, CompiledRule{
 				Pattern: []byte(r.Begin),
 				Rule:    r,
@@ -86,7 +97,7 @@ func compileRule(rule Rule, g *Grammar, repo map[string]Rule, visited map[RuleID
 		}
 
 	case *IncludeRule:
-		res, err := resolveInclude(r.Include, g, repo, visited, resolver)
+		res, err := resolveInclude(r.Include, g, repo, base, visited, resolver)
 		if err != nil {
 			return err
 		}
@@ -98,14 +109,14 @@ func compileRule(rule Rule, g *Grammar, repo map[string]Rule, visited map[RuleID
 			childRepo = res.repo
 		}
 		for _, child := range res.rules {
-			if err := compileRule(child, childG, childRepo, visited, resolver, result); err != nil {
+			if err := compileRule(child, childG, childRepo, base, visited, resolver, result); err != nil {
 				return err
 			}
 		}
 
 	case *CollectionRule:
 		for _, child := range r.Patterns {
-			if err := compileRule(child, g, repo, visited, resolver, result); err != nil {
+			if err := compileRule(child, g, repo, base, visited, resolver, result); err != nil {
 				return err
 			}
 		}
@@ -119,29 +130,193 @@ func compileRule(rule Rule, g *Grammar, repo map[string]Rule, visited map[RuleID
 	return nil
 }
 
-// allPatternsUnresolvable returns true when a rule's sub-patterns consist
-// entirely of includes that fail to resolve. vscode-textmate skips such
-// rules from the scanner (hasMissingPatterns && patterns.length === 0).
-func allPatternsUnresolvable(patterns []Rule, g *Grammar, repo map[string]Rule, visited map[RuleID]bool, resolver GrammarResolver) bool {
+// isHollow reports whether a rule declared child patterns and every one of them fell
+// away. vscode-textmate drops such a rule from the scanner (hasMissingPatterns &&
+// patterns.length === 0 in rule.ts). A child falls away when it is an include whose
+// target does not exist, an include of a hollow rule, or a nested hollow rule, so the
+// check cascades upward. A rule met again while it is being checked counts as present.
+func isHollow(rule Rule, g *Grammar, repo map[string]Rule, resolver GrammarResolver, visiting map[Rule]bool) bool {
+	var patterns []Rule
+	switch r := rule.(type) {
+	case *BeginEndRule:
+		patterns = r.Patterns
+	case *BeginWhileRule:
+		patterns = r.Patterns
+	case *CollectionRule:
+		patterns = r.Patterns
+		repo = mergeRepository(repo, r.Repository)
+	default:
+		return false
+	}
+	return allFellAway(rule, patterns, g, repo, resolver, visiting)
+}
+
+// allFellAway reports whether patterns has entries and every one fell away. The
+// key guards against include cycles; nil skips the guard.
+func allFellAway(key Rule, patterns []Rule, g *Grammar, repo map[string]Rule, resolver GrammarResolver, visiting map[Rule]bool) bool {
 	if len(patterns) == 0 {
 		return false
 	}
-	for _, p := range patterns {
-		inc, ok := p.(*IncludeRule)
-		if !ok {
+	if key != nil {
+		if visiting[key] {
 			return false
 		}
-		res, err := resolveInclude(inc.Include, g, repo, visited, resolver)
-		if err == nil && len(res.rules) > 0 {
+		visiting[key] = true
+		defer delete(visiting, key)
+	}
+	for _, child := range patterns {
+		if !fellAway(child, g, repo, resolver, visiting) {
 			return false
 		}
 	}
 	return true
 }
 
+func fellAway(child Rule, g *Grammar, repo map[string]Rule, resolver GrammarResolver, visiting map[Rule]bool) bool {
+	inc, ok := child.(*IncludeRule)
+	if !ok {
+		return isHollow(child, g, repo, resolver, visiting)
+	}
+	include := inc.Include
+	switch {
+	case include == "$self" || include == "$base":
+		return false
+
+	case strings.HasPrefix(include, "#"):
+		target, ok := repo[include[1:]]
+		if !ok {
+			return true
+		}
+		return isHollow(target, g, repo, resolver, visiting)
+
+	default:
+		if resolver == nil {
+			return true
+		}
+		scope, key, _ := strings.Cut(include, "#")
+		foreign, err := resolver.GetGrammarByScope(scope)
+		if err != nil || foreign == nil {
+			return true
+		}
+		if key == "" {
+			return allFellAway(nil, foreign.Patterns, foreign, foreign.Repository, resolver, visiting)
+		}
+		target, ok := foreign.Repository[key]
+		if !ok {
+			return true
+		}
+		return isHollow(target, foreign, foreign.Repository, resolver, visiting)
+	}
+}
+
+// RepositoryFor returns the repository a rule's child patterns resolve includes
+// against. vscode-textmate compiles a rule with the repository chain in force where
+// the rule is defined, so a rule nested under a collection that carries its own
+// repository keeps those keys when its patterns are compiled later, on their own.
+func RepositoryFor(rule Rule, g *Grammar) map[string]Rule {
+	var scoped map[string]Rule
+	switch r := rule.(type) {
+	case *BeginEndRule:
+		scoped = r.ScopeRepository
+	case *BeginWhileRule:
+		scoped = r.ScopeRepository
+	case *CollectionRule:
+		scoped = r.ScopeRepository
+	case *CaptureRule:
+		scoped = r.ScopeRepository
+	}
+	if scoped != nil {
+		return scoped
+	}
+	return g.Repository
+}
+
+// assignScopeRepositories records, for every rule defined under a collection that
+// carries its own repository, the merged repository in force there.
+func assignScopeRepositories(g *Grammar) {
+	for _, r := range g.Patterns {
+		scopeRule(r, g.Repository, false)
+	}
+	for _, r := range g.Repository {
+		scopeRule(r, g.Repository, false)
+	}
+	for i := range g.Injections {
+		scopeRule(g.Injections[i].Rule, g.Repository, false)
+	}
+}
+
+func scopeRule(rule Rule, repo map[string]Rule, local bool) {
+	switch r := rule.(type) {
+	case *MatchRule:
+		scopeCaptures(r.Captures, repo, local)
+	case *BeginEndRule:
+		if local {
+			r.ScopeRepository = repo
+		}
+		scopeCaptures(r.BeginCaptures, repo, local)
+		scopeCaptures(r.EndCaptures, repo, local)
+		for _, child := range r.Patterns {
+			scopeRule(child, repo, local)
+		}
+	case *BeginWhileRule:
+		if local {
+			r.ScopeRepository = repo
+		}
+		scopeCaptures(r.BeginCaptures, repo, local)
+		scopeCaptures(r.WhileCaptures, repo, local)
+		for _, child := range r.Patterns {
+			scopeRule(child, repo, local)
+		}
+	case *CollectionRule:
+		if len(r.Repository) > 0 {
+			repo = mergeRepository(repo, r.Repository)
+			local = true
+		}
+		if local {
+			r.ScopeRepository = repo
+		}
+		for _, child := range r.Patterns {
+			scopeRule(child, repo, local)
+		}
+		for _, child := range r.Repository {
+			scopeRule(child, repo, local)
+		}
+	}
+}
+
+func scopeCaptures(captures Captures, repo map[string]Rule, local bool) {
+	for _, c := range captures {
+		if c == nil {
+			continue
+		}
+		if local {
+			c.ScopeRepository = repo
+		}
+		for _, child := range c.Patterns {
+			scopeRule(child, repo, local)
+		}
+	}
+}
+
+// mergeRepository returns repo extended with a rule's local repository, whose keys
+// shadow the outer ones. It returns repo itself when there is nothing to add.
+func mergeRepository(repo, local map[string]Rule) map[string]Rule {
+	if len(local) == 0 {
+		return repo
+	}
+	merged := make(map[string]Rule, len(repo)+len(local))
+	for k, v := range repo {
+		merged[k] = v
+	}
+	for k, v := range local {
+		merged[k] = v
+	}
+	return merged
+}
+
 const maxIncludeDepth = 256
 
-func resolveInclude(include string, g *Grammar, repo map[string]Rule, visited map[RuleID]bool, resolver GrammarResolver) (resolveResult, error) {
+func resolveInclude(include string, g *Grammar, repo map[string]Rule, base *Grammar, visited map[RuleID]bool, resolver GrammarResolver) (resolveResult, error) {
 	if len(visited) > maxIncludeDepth {
 		return resolveResult{}, fmt.Errorf("%w: depth exceeded %d", ErrGrammarDepth, maxIncludeDepth)
 	}
@@ -151,6 +326,9 @@ func resolveInclude(include string, g *Grammar, repo map[string]Rule, visited ma
 		return resolveResult{rules: g.Patterns}, nil
 
 	case include == "$base":
+		if base != nil && base != g {
+			return resolveResult{rules: base.Patterns, grammar: base, repo: base.Repository}, nil
+		}
 		return resolveResult{rules: g.Patterns}, nil
 
 	case strings.HasPrefix(include, "#"):
@@ -170,13 +348,7 @@ func resolveInclude(include string, g *Grammar, repo map[string]Rule, visited ma
 		case *CollectionRule:
 			var childRepo map[string]Rule
 			if len(v.Repository) > 0 {
-				childRepo = make(map[string]Rule, len(repo)+len(v.Repository))
-				for k, val := range repo {
-					childRepo[k] = val
-				}
-				for k, val := range v.Repository {
-					childRepo[k] = val
-				}
+				childRepo = mergeRepository(repo, v.Repository)
 			}
 			return resolveResult{repo: childRepo, rules: v.Patterns}, nil
 		default:
@@ -267,7 +439,9 @@ func ResolveScopeBackrefs(name string, captureTexts []string) string {
 			indexStr = subs[2]
 		}
 		idx, _ := strconv.Atoi(indexStr)
-		if idx >= len(captureTexts) || captureTexts[idx] == "" {
+		// Only a group the pattern does not have keeps the marker. A group that exists
+		// but did not take part in the match gives an empty string, as in vscode-textmate.
+		if idx >= len(captureTexts) {
 			return match
 		}
 		result := strings.TrimLeft(captureTexts[idx], ".")

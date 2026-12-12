@@ -49,6 +49,8 @@ type compileMemo struct {
 	whiles       map[*grammar.WhileRule]*memoEntry
 	injections   map[int]*memoEntry // keyed by index into the injections slice
 	captureRoots map[*grammar.CaptureRule]*grammar.CollectionRule
+	// base is the grammar tokenization started with, the target of $base includes.
+	base *grammar.Grammar
 }
 
 func newCompileMemo(onigLib oniguruma.OnigLib, resolver grammar.GrammarResolver) *compileMemo {
@@ -81,19 +83,20 @@ func (m *compileMemo) getOrCompile(
 		return e
 	}
 
-	e := m.compileContext(ctx, activeRules, compileG, endRule, key.applyLast)
+	e := m.compileContext(ctx, rule, activeRules, compileG, endRule, key.applyLast)
 	m.entries[key] = e
 	return e
 }
 
 func (m *compileMemo) compileContext(
 	ctx context.Context,
+	rule grammar.Rule,
 	activeRules []grammar.Rule,
 	compileG *grammar.Grammar,
 	endRule *grammar.EndRule,
 	applyLast bool,
 ) *memoEntry {
-	compiled, err := grammar.CompilePatterns(activeRules, compileG, compileG.Repository, nil, m.resolver)
+	compiled, err := grammar.CompilePatternsWithBase(activeRules, compileG, grammar.RepositoryFor(rule, compileG), m.base, nil, m.resolver)
 	if err != nil {
 		return &memoEntry{err: err}
 	}
@@ -175,7 +178,12 @@ func (m *compileMemo) getOrCompileInjection(
 	}
 
 	var e *memoEntry
-	compiled, err := grammar.CompilePatterns(rules, g, g.Repository, nil, m.resolver)
+	// An injector grammar's rules resolve includes against that grammar, as in
+	// vscode-textmate, not against the grammar they are injected into.
+	if inj.Grammar != nil {
+		g = inj.Grammar
+	}
+	compiled, err := grammar.CompilePatternsWithBase(rules, g, grammar.RepositoryFor(inj.Rule, g), m.base, nil, m.resolver)
 	if err != nil {
 		e = &memoEntry{err: err}
 	} else {
@@ -194,8 +202,9 @@ func (m *compileMemo) captureRoot(cr *grammar.CaptureRule) *grammar.CollectionRu
 		return root
 	}
 	root := &grammar.CollectionRule{
-		ID:       grammar.InvalidRuleID,
-		Patterns: cr.Patterns,
+		ID:              grammar.InvalidRuleID,
+		Patterns:        cr.Patterns,
+		ScopeRepository: cr.ScopeRepository,
 	}
 	m.captureRoots[cr] = root
 	return root

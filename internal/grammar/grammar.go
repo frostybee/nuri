@@ -16,4 +16,7 @@ type Injection struct {
 	RawSelector string
 	Selector    *Selector
 	Rule        Rule
+	// Grammar is the grammar the rule belongs to when it is injected from another
+	// grammar through injectTo. Nil means the grammar that lists the injection.
+	Grammar *Grammar
 }

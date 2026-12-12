@@ -12,3 +12,9 @@ go run ./tools/devtool generate -- --config ../../internal/fidelity/testdata/reg
 honoured. Its samples reach injection selectors that have a negation inside a group: Blade and
 Edge comments and embedded blocks, Jison strings and comments in actions, and a Glimmer
 `<template>` inside a template literal substitution (`glimmer-js`, `glimmer-ts`).
+
+The other samples each pin one vscode-textmate rule: `angular-ts` and `pug` a grammar injected
+through `injectTo` (and, for `pug`, an empty `begin` pattern), `fortran-fixed-form` a `$base`
+include reached through another grammar, `objective-c` a rule under a collection with its own
+repository, `po` the `\z` anchor, and `razor` a scope name that refers to a group that did not
+match.

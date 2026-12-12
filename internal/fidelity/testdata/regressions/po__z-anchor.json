@@ -1,0 +1,611 @@
+{
+  "vsctmVersion": "9.3.2",
+  "grammar": "po",
+  "grammarSourceHash": "sha256:66ef7965cb416184321e8e357601a5c6dfadc411c127647f01a74916c7ddd6c2",
+  "injections": true,
+  "source": "msgid \"a\"\nmsgstr \"b\"\n\n# c\nmsgid \"\"\n\"long\"\nmsgstr \"x\"\n",
+  "themes": {
+    "github-dark": {
+      "tokens": [
+        [
+          {
+            "start": 0,
+            "end": 5,
+            "text": "msgid",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "keyword.control.msgid.po"
+            ],
+            "color": "#F97583",
+            "fontStyle": 0
+          },
+          {
+            "start": 5,
+            "end": 6,
+            "text": " ",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 7,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 7,
+            "end": 8,
+            "text": "a",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 8,
+            "end": 9,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 6,
+            "text": "msgstr",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "keyword.control.msgstr.po"
+            ],
+            "color": "#F97583",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 7,
+            "text": " ",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 7,
+            "end": 8,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 8,
+            "end": 9,
+            "text": "b",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 9,
+            "end": 10,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          }
+        ],
+        [],
+        [
+          {
+            "start": 0,
+            "end": 1,
+            "text": "#",
+            "scopes": [
+              "source.po",
+              "comment.line.number-sign.po",
+              "punctuation.definition.comment.po"
+            ],
+            "color": "#6A737D",
+            "fontStyle": 0
+          },
+          {
+            "start": 1,
+            "end": 3,
+            "text": " c",
+            "scopes": [
+              "source.po",
+              "comment.line.number-sign.po"
+            ],
+            "color": "#6A737D",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 5,
+            "text": "msgid",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "keyword.control.msgid.po"
+            ],
+            "color": "#F97583",
+            "fontStyle": 0
+          },
+          {
+            "start": 5,
+            "end": 6,
+            "text": " ",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 7,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 7,
+            "end": 8,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 1,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 1,
+            "end": 5,
+            "text": "long",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 5,
+            "end": 6,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 6,
+            "text": "msgstr",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "keyword.control.msgstr.po"
+            ],
+            "color": "#F97583",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 7,
+            "text": " ",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po"
+            ],
+            "color": "#E1E4E8",
+            "fontStyle": 0
+          },
+          {
+            "start": 7,
+            "end": 8,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 8,
+            "end": 9,
+            "text": "x",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          },
+          {
+            "start": 9,
+            "end": 10,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#9ECBFF",
+            "fontStyle": 0
+          }
+        ]
+      ],
+      "html": ""
+    },
+    "github-light": {
+      "tokens": [
+        [
+          {
+            "start": 0,
+            "end": 5,
+            "text": "msgid",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "keyword.control.msgid.po"
+            ],
+            "color": "#D73A49",
+            "fontStyle": 0
+          },
+          {
+            "start": 5,
+            "end": 6,
+            "text": " ",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 7,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 7,
+            "end": 8,
+            "text": "a",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 8,
+            "end": 9,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 6,
+            "text": "msgstr",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "keyword.control.msgstr.po"
+            ],
+            "color": "#D73A49",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 7,
+            "text": " ",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 7,
+            "end": 8,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 8,
+            "end": 9,
+            "text": "b",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 9,
+            "end": 10,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          }
+        ],
+        [],
+        [
+          {
+            "start": 0,
+            "end": 1,
+            "text": "#",
+            "scopes": [
+              "source.po",
+              "comment.line.number-sign.po",
+              "punctuation.definition.comment.po"
+            ],
+            "color": "#6A737D",
+            "fontStyle": 0
+          },
+          {
+            "start": 1,
+            "end": 3,
+            "text": " c",
+            "scopes": [
+              "source.po",
+              "comment.line.number-sign.po"
+            ],
+            "color": "#6A737D",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 5,
+            "text": "msgid",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "keyword.control.msgid.po"
+            ],
+            "color": "#D73A49",
+            "fontStyle": 0
+          },
+          {
+            "start": 5,
+            "end": 6,
+            "text": " ",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 7,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 7,
+            "end": 8,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 1,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 1,
+            "end": 5,
+            "text": "long",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 5,
+            "end": 6,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgid.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          }
+        ],
+        [
+          {
+            "start": 0,
+            "end": 6,
+            "text": "msgstr",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "keyword.control.msgstr.po"
+            ],
+            "color": "#D73A49",
+            "fontStyle": 0
+          },
+          {
+            "start": 6,
+            "end": 7,
+            "text": " ",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po"
+            ],
+            "color": "#24292E",
+            "fontStyle": 0
+          },
+          {
+            "start": 7,
+            "end": 8,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 8,
+            "end": 9,
+            "text": "x",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          },
+          {
+            "start": 9,
+            "end": 10,
+            "text": "\"",
+            "scopes": [
+              "source.po",
+              "meta.scope.msgstr.po",
+              "string.quoted.double.po"
+            ],
+            "color": "#032F62",
+            "fontStyle": 0
+          }
+        ]
+      ],
+      "html": ""
+    }
+  }
+}

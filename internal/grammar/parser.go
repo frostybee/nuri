@@ -63,6 +63,8 @@ func ParseGrammar(data []byte) (*Grammar, error) {
 		g.InjectionSelector = sel
 	}
 
+	assignScopeRepositories(g)
+
 	return g, nil
 }
 
@@ -96,11 +98,13 @@ func parseRule(raw rawRule, ids *idCounter) (Rule, error) {
 		return &MatchRule{
 			ID:       ids.nextID(),
 			Name:     raw.Name,
-			Match:    raw.Match,
+			Match:    rewriteZAnchor(raw.Match),
 			Captures: caps,
 		}, nil
 
-	case raw.Begin != "" && raw.While != "":
+	// vscode-textmate treats a rule as a begin rule whenever begin is present, even
+	// as an empty string, which is a zero width begin.
+	case raw.Begin != nil && raw.While != "":
 		beginCaps, err := parseCaptures(mergeCaptures(raw.BeginCaptures, raw.Captures), ids)
 		if err != nil {
 			return nil, fmt.Errorf("begin/while beginCaptures: %w", err)
@@ -117,8 +121,8 @@ func parseRule(raw rawRule, ids *idCounter) (Rule, error) {
 			ID:            ids.nextID(),
 			Name:          raw.Name,
 			ContentName:   raw.ContentName,
-			Begin:         raw.Begin,
-			While:         raw.While,
+			Begin:         rewriteZAnchor(*raw.Begin),
+			While:         rewriteZAnchor(raw.While),
 			BeginCaptures: beginCaps,
 			WhileCaptures: whileCaps,
 			Patterns:      children,
@@ -126,7 +130,7 @@ func parseRule(raw rawRule, ids *idCounter) (Rule, error) {
 				hasScopeBackrefMarker(raw.Name) || hasScopeBackrefMarker(raw.ContentName),
 		}, nil
 
-	case raw.Begin != "":
+	case raw.Begin != nil:
 		beginCaps, err := parseCaptures(mergeCaptures(raw.BeginCaptures, raw.Captures), ids)
 		if err != nil {
 			return nil, fmt.Errorf("begin/end beginCaptures: %w", err)
@@ -143,8 +147,8 @@ func parseRule(raw rawRule, ids *idCounter) (Rule, error) {
 			ID:                  ids.nextID(),
 			Name:                raw.Name,
 			ContentName:         raw.ContentName,
-			Begin:               raw.Begin,
-			End:                 raw.End,
+			Begin:               rewriteZAnchor(*raw.Begin),
+			End:                 rewriteZAnchor(raw.End),
 			BeginCaptures:       beginCaps,
 			EndCaptures:         endCaps,
 			Patterns:            children,

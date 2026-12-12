@@ -5,11 +5,17 @@
     "github-dark"
   ],
   "grammars": [
+    "angular-ts",
     "blade",
     "edge",
+    "fortran-fixed-form",
     "glimmer-js",
     "glimmer-ts",
-    "jison"
+    "jison",
+    "objective-c",
+    "po",
+    "pug",
+    "razor"
   ],
   "samplesDir": "../../internal/fidelity/testdata/regressions/samples",
   "outputDir": "../../internal/fidelity/testdata/regressions"
