@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/frostybee/nuri"
@@ -116,6 +117,18 @@ func newBenchHighlighterPooled(b *testing.B, poolSize int) *nuri.Highlighter {
 	return h
 }
 
+// warmUp runs the benchmarked call once before the timer starts. The first call for
+// a language compiles its regex scanners and takes far longer than the calls after
+// it. Without this, a slow input that fits one iteration in the bench time would
+// report that cold call, and a fast one would report the two mixed together.
+// BenchmarkColdStart measures the first call on its own.
+func warmUp(b *testing.B, run func() error) {
+	b.Helper()
+	if err := run(); err != nil {
+		b.Fatal(err)
+	}
+}
+
 func makeLargeBenchInput(code string, targetBytes int) string {
 	var sb strings.Builder
 	for sb.Len() < targetBytes {
@@ -166,14 +179,18 @@ func BenchmarkCodeToTokens(b *testing.B) {
 
 	for _, tc := range smallInputs {
 		b.Run(tc.name, func(b *testing.B) {
-			b.SetBytes(int64(len(tc.code)))
-			b.ResetTimer()
-			for b.Loop() {
+			run := func() error {
 				_, err := h.CodeToTokens(ctx, tc.code, nuri.CodeToTokensOptions{
 					Lang:  tc.lang,
 					Theme: "github-dark",
 				})
-				if err != nil {
+				return err
+			}
+			warmUp(b, run)
+			b.SetBytes(int64(len(tc.code)))
+			b.ResetTimer()
+			for b.Loop() {
+				if err := run(); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -183,14 +200,18 @@ func BenchmarkCodeToTokens(b *testing.B) {
 	for _, ls := range langSamples {
 		for _, bi := range benchInputsForLang(ls.lang, ls.sampleFile) {
 			b.Run(bi.name, func(b *testing.B) {
-				b.SetBytes(int64(len(bi.code)))
-				b.ResetTimer()
-				for b.Loop() {
+				run := func() error {
 					_, err := h.CodeToTokens(ctx, bi.code, nuri.CodeToTokensOptions{
 						Lang:  bi.lang,
 						Theme: "github-dark",
 					})
-					if err != nil {
+					return err
+				}
+				warmUp(b, run)
+				b.SetBytes(int64(len(bi.code)))
+				b.ResetTimer()
+				for b.Loop() {
+					if err := run(); err != nil {
 						b.Fatal(err)
 					}
 				}
@@ -205,14 +226,18 @@ func BenchmarkCodeToHighlightedTokens(b *testing.B) {
 
 	for _, tc := range smallInputs {
 		b.Run(tc.name, func(b *testing.B) {
-			b.SetBytes(int64(len(tc.code)))
-			b.ResetTimer()
-			for b.Loop() {
+			run := func() error {
 				_, err := h.CodeToHighlightedTokens(ctx, tc.code, nuri.CodeToTokensOptions{
 					Lang:  tc.lang,
 					Theme: "github-dark",
 				})
-				if err != nil {
+				return err
+			}
+			warmUp(b, run)
+			b.SetBytes(int64(len(tc.code)))
+			b.ResetTimer()
+			for b.Loop() {
+				if err := run(); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -222,14 +247,18 @@ func BenchmarkCodeToHighlightedTokens(b *testing.B) {
 	for _, ls := range langSamples {
 		for _, bi := range benchInputsForLang(ls.lang, ls.sampleFile) {
 			b.Run(bi.name, func(b *testing.B) {
-				b.SetBytes(int64(len(bi.code)))
-				b.ResetTimer()
-				for b.Loop() {
+				run := func() error {
 					_, err := h.CodeToHighlightedTokens(ctx, bi.code, nuri.CodeToTokensOptions{
 						Lang:  bi.lang,
 						Theme: "github-dark",
 					})
-					if err != nil {
+					return err
+				}
+				warmUp(b, run)
+				b.SetBytes(int64(len(bi.code)))
+				b.ResetTimer()
+				for b.Loop() {
+					if err := run(); err != nil {
 						b.Fatal(err)
 					}
 				}
@@ -244,14 +273,18 @@ func BenchmarkCodeToHTML(b *testing.B) {
 
 	for _, tc := range smallInputs {
 		b.Run(tc.name, func(b *testing.B) {
-			b.SetBytes(int64(len(tc.code)))
-			b.ResetTimer()
-			for b.Loop() {
+			run := func() error {
 				_, err := h.CodeToHTML(ctx, tc.code, nuri.CodeToHTMLOptions{
 					Lang:  tc.lang,
 					Theme: "github-dark",
 				})
-				if err != nil {
+				return err
+			}
+			warmUp(b, run)
+			b.SetBytes(int64(len(tc.code)))
+			b.ResetTimer()
+			for b.Loop() {
+				if err := run(); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -261,14 +294,18 @@ func BenchmarkCodeToHTML(b *testing.B) {
 	for _, ls := range langSamples {
 		for _, bi := range benchInputsForLang(ls.lang, ls.sampleFile) {
 			b.Run(bi.name, func(b *testing.B) {
-				b.SetBytes(int64(len(bi.code)))
-				b.ResetTimer()
-				for b.Loop() {
+				run := func() error {
 					_, err := h.CodeToHTML(ctx, bi.code, nuri.CodeToHTMLOptions{
 						Lang:  bi.lang,
 						Theme: "github-dark",
 					})
-					if err != nil {
+					return err
+				}
+				warmUp(b, run)
+				b.SetBytes(int64(len(bi.code)))
+				b.ResetTimer()
+				for b.Loop() {
+					if err := run(); err != nil {
 						b.Fatal(err)
 					}
 				}
@@ -283,14 +320,18 @@ func BenchmarkCodeToANSI(b *testing.B) {
 
 	for _, tc := range smallInputs {
 		b.Run(tc.name, func(b *testing.B) {
-			b.SetBytes(int64(len(tc.code)))
-			b.ResetTimer()
-			for b.Loop() {
+			run := func() error {
 				_, err := h.CodeToANSI(ctx, tc.code, nuri.CodeToANSIOptions{
 					Lang:  tc.lang,
 					Theme: "github-dark",
 				})
-				if err != nil {
+				return err
+			}
+			warmUp(b, run)
+			b.SetBytes(int64(len(tc.code)))
+			b.ResetTimer()
+			for b.Loop() {
+				if err := run(); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -300,19 +341,64 @@ func BenchmarkCodeToANSI(b *testing.B) {
 	for _, ls := range langSamples {
 		for _, bi := range benchInputsForLang(ls.lang, ls.sampleFile) {
 			b.Run(bi.name, func(b *testing.B) {
-				b.SetBytes(int64(len(bi.code)))
-				b.ResetTimer()
-				for b.Loop() {
+				run := func() error {
 					_, err := h.CodeToANSI(ctx, bi.code, nuri.CodeToANSIOptions{
 						Lang:  bi.lang,
 						Theme: "github-dark",
 					})
-					if err != nil {
+					return err
+				}
+				warmUp(b, run)
+				b.SetBytes(int64(len(bi.code)))
+				b.ResetTimer()
+				for b.Loop() {
+					if err := run(); err != nil {
 						b.Fatal(err)
 					}
 				}
 			})
 		}
+	}
+}
+
+// BenchmarkColdStart measures the first CodeToTokens call for a language on a new
+// highlighter: grammar loading and regex scanner compilation plus one tokenization.
+// Building the highlighter is not timed; BenchmarkNew measures that.
+func BenchmarkColdStart(b *testing.B) {
+	ctx := context.Background()
+	grammarFS := os.DirFS(shared.GrammarsDir(b))
+	themeFS := os.DirFS(shared.ThemesDir(b))
+
+	for _, ls := range langSamples {
+		input := benchInput{ls.lang, ls.lang, ls.smallCode}
+		if inputs := benchInputsForLang(ls.lang, ls.sampleFile); len(inputs) > 0 {
+			input = inputs[0]
+		}
+		b.Run(input.name, func(b *testing.B) {
+			b.SetBytes(int64(len(input.code)))
+			for b.Loop() {
+				b.StopTimer()
+				h, err := nuri.New(ctx,
+					nuri.WithGrammarFS(grammarFS),
+					nuri.WithThemeFS(themeFS),
+					nuri.WithPoolSize(1),
+				)
+				if err != nil {
+					b.Fatal(err)
+				}
+				b.StartTimer()
+				_, err = h.CodeToTokens(ctx, input.code, nuri.CodeToTokensOptions{
+					Lang:  input.lang,
+					Theme: "github-dark",
+				})
+				b.StopTimer()
+				if err != nil {
+					b.Fatal(err)
+				}
+				h.Close(ctx)
+				b.StartTimer()
+			}
+		})
 	}
 }
 
@@ -334,14 +420,18 @@ func BenchmarkCodeToHTMLMultiTheme(b *testing.B) {
 
 	for _, tc := range cases {
 		b.Run(tc.name, func(b *testing.B) {
-			b.SetBytes(int64(len(tc.code)))
-			b.ResetTimer()
-			for b.Loop() {
+			run := func() error {
 				_, err := h.CodeToHTML(ctx, tc.code, nuri.CodeToHTMLOptions{
 					Lang:   tc.lang,
 					Themes: themes,
 				})
-				if err != nil {
+				return err
+			}
+			warmUp(b, run)
+			b.SetBytes(int64(len(tc.code)))
+			b.ResetTimer()
+			for b.Loop() {
+				if err := run(); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -349,8 +439,10 @@ func BenchmarkCodeToHTMLMultiTheme(b *testing.B) {
 	}
 }
 
+const concurrentPoolSize = 4
+
 func BenchmarkConcurrent(b *testing.B) {
-	h := newBenchHighlighterPooled(b, 4)
+	h := newBenchHighlighterPooled(b, concurrentPoolSize)
 	ctx := context.Background()
 
 	cases := []struct {
@@ -393,6 +485,23 @@ func BenchmarkConcurrent(b *testing.B) {
 	for _, tc := range cases {
 		tc := tc
 		b.Run(tc.name, func(b *testing.B) {
+			// Warm every pooled instance: the cold calls are slow enough to overlap,
+			// so running one per pool slot at once puts each on its own instance.
+			var wg sync.WaitGroup
+			errs := make([]error, concurrentPoolSize)
+			for i := range errs {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					errs[i] = tc.fn()
+				}()
+			}
+			wg.Wait()
+			for _, err := range errs {
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
 			b.SetBytes(tc.size)
 			b.ResetTimer()
 			b.RunParallel(func(pb *testing.PB) {
@@ -437,14 +546,18 @@ func BenchmarkRegexInterruption(b *testing.B) {
 			{"TypeScript", "typescript", benchTSCode},
 		} {
 			b.Run(mode.name+"/"+tc.name, func(b *testing.B) {
-				b.SetBytes(int64(len(tc.code)))
-				b.ResetTimer()
-				for b.Loop() {
+				run := func() error {
 					_, err := h.CodeToHTML(ctx, tc.code, nuri.CodeToHTMLOptions{
 						Lang:  tc.lang,
 						Theme: "github-dark",
 					})
-					if err != nil {
+					return err
+				}
+				warmUp(b, run)
+				b.SetBytes(int64(len(tc.code)))
+				b.ResetTimer()
+				for b.Loop() {
+					if err := run(); err != nil {
 						b.Fatal(err)
 					}
 				}

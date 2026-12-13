@@ -28,14 +28,18 @@ func BenchmarkSequentialDefaultPool(b *testing.B) {
 	b.Cleanup(func() { h.Close(ctx) })
 
 	code := benchJSCode
-	b.SetBytes(int64(len(code)))
-	b.ResetTimer()
-	for b.Loop() {
+	run := func() error {
 		_, err := h.CodeToTokens(ctx, code, nuri.CodeToTokensOptions{
 			Lang:  "javascript",
 			Theme: "github-dark",
 		})
-		if err != nil {
+		return err
+	}
+	warmUp(b, run)
+	b.SetBytes(int64(len(code)))
+	b.ResetTimer()
+	for b.Loop() {
+		if err := run(); err != nil {
 			b.Fatal(err)
 		}
 	}
