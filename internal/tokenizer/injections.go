@@ -53,8 +53,14 @@ type injectionHit struct {
 // vscode-textmate does: injections are tried stably sorted by priority (L first,
 // R last, source order within each), a later injection replaces the best only when
 // it starts strictly earlier, and the search stops at a match starting at pos.
-// Compilation is memoized per injection index; selector matching stays per position
-// because it depends on the live scope stack.
+//
+// The injections that match the scopes are searched as one scanner holding their
+// patterns in that order. A scanner returns the leftmost match and, among matches
+// starting together, the pattern listed first, which is the result of trying the
+// injections one by one. The matching injections and their scanner are cached on the
+// state stack until its scopes change, and the last search on the current line is
+// reused where the result cannot differ (see findSetMatch). generation identifies the
+// line being scanned.
 func matchInjections(
 	ctx context.Context,
 	injections []grammar.Injection,
@@ -64,14 +70,35 @@ func matchInjections(
 	pos int,
 	memo *compileMemo,
 	options oniguruma.SearchOptions,
+	generation uint64,
 ) (*matchResult, grammar.Priority, error) {
 	if len(injections) == 0 {
 		return nil, grammar.PriorityNone, nil
 	}
+	if disableInjectionCaches {
+		return matchInjectionsOneByOne(ctx, injections, g, state, line, pos, memo, options)
+	}
 
+	if !state.injHitsValid {
+		state.injHits = matchingInjections(injections, state, state.injHits[:0])
+		state.injSet = memo.injectionSetFor(ctx, state.injHits, injections, g)
+		state.injHitsValid = true
+	}
+	set := state.injSet
+	if set.entry.err != nil || len(set.entry.rules) == 0 {
+		return nil, grammar.PriorityNone, nil
+	}
+	mr, err := memo.findSetMatch(ctx, set, line, pos, options, generation)
+	if err != nil || mr == nil {
+		return nil, grammar.PriorityNone, nil
+	}
+	return mr, set.priorities[mr.match.Index], nil
+}
+
+// matchingInjections appends to hits the injections whose selector matches the
+// current scopes, in the order vscode-textmate tries them.
+func matchingInjections(injections []grammar.Injection, state *StateStack, hits []injectionHit) []injectionHit {
 	scopeSlice := state.scopeSlice()
-	var buf [16]injectionHit
-	hits := buf[:0]
 	for i := range injections {
 		inj := &injections[i]
 		if inj.Selector == nil {
@@ -84,31 +111,42 @@ func matchInjections(
 	slices.SortStableFunc(hits, func(a, b injectionHit) int {
 		return int(a.priority) - int(b.priority)
 	})
+	return hits
+}
 
+// matchInjectionsOneByOne is the direct form of the algorithm, with one scanner per
+// injection and no caches. Tests compare its tokens with the cached path.
+func matchInjectionsOneByOne(
+	ctx context.Context,
+	injections []grammar.Injection,
+	g *grammar.Grammar,
+	state *StateStack,
+	line []byte,
+	pos int,
+	memo *compileMemo,
+	options oniguruma.SearchOptions,
+) (*matchResult, grammar.Priority, error) {
 	var bestResult *matchResult
 	var bestPriority grammar.Priority
 	bestStart := len(line) + 1
 
-	for _, hit := range hits {
-		i, priority := hit.index, hit.priority
-		inj := &injections[i]
-		entry := memo.getOrCompileInjection(ctx, i, inj, g)
+	for _, hit := range matchingInjections(injections, state, nil) {
+		entry := memo.getOrCompileInjection(ctx, hit.index, &injections[hit.index], g)
 		if entry.err != nil || len(entry.rules) == 0 {
 			continue
 		}
-
+		memo.searchCount++
 		mr, err := findNextMatch(ctx, entry, line, pos, options)
 		if err != nil || mr == nil {
 			continue
 		}
-
 		matchStart := mr.match.Captures[0].Start
 		if matchStart >= bestStart {
 			continue
 		}
 		bestStart = matchStart
 		bestResult = mr
-		bestPriority = priority
+		bestPriority = hit.priority
 		if matchStart == pos {
 			break
 		}

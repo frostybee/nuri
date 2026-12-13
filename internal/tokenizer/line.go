@@ -65,6 +65,7 @@ func tokenizeLine(
 	// end. Tokens are clamped back to the bare line on return.
 	scanLen := len(scanLine)
 
+	generation := memo.nextGeneration()
 	pos := startPos
 loop:
 	for pos <= scanLen {
@@ -90,7 +91,7 @@ loop:
 			break
 		}
 
-		injMatch, injPriority, injErr := matchInjections(ctx, injections, g, state, scanLine, pos, memo, searchOpts)
+		injMatch, injPriority, injErr := matchInjections(ctx, injections, g, state, scanLine, pos, memo, searchOpts, generation)
 		if injErr != nil {
 			break
 		}

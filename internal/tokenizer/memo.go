@@ -1,8 +1,10 @@
 package tokenizer
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/frostybee/nuri/internal/grammar"
 	"github.com/frostybee/nuri/internal/oniguruma"
@@ -35,7 +37,31 @@ type memoEntry struct {
 	rules   []grammar.CompiledRule
 	scanner oniguruma.OnigScanner
 	err     error
+	// usesAnchor is true when a pattern contains \G, whose result depends on where
+	// the search starts. Such an entry never reuses a search result.
+	usesAnchor bool
 }
+
+// injectionCompile is the flattened rule list of one injection, or its error.
+type injectionCompile struct {
+	rules []grammar.CompiledRule
+	err   error
+}
+
+// injectionSearch is the last search an injection set ran.
+type injectionSearch struct {
+	generation uint64
+	options    oniguruma.SearchOptions
+	start      int
+	result     *matchResult
+}
+
+// onTokenizeDone, when set by a test, receives the memo of each finished Tokenize.
+var onTokenizeDone func(*compileMemo)
+
+// disableInjectionCaches turns off the injection hit and search caches. Tests use it
+// to check that the caches never change the tokens.
+var disableInjectionCaches bool
 
 // compileMemo caches pattern flattening and scanner resolution for the
 // duration of one Tokenize call, so the per-position loop does one map
@@ -51,6 +77,151 @@ type compileMemo struct {
 	captureRoots map[*grammar.CaptureRule]*grammar.CollectionRule
 	// base is the grammar tokenization started with, the target of $base includes.
 	base *grammar.Grammar
+
+	injectionCompiles map[int]injectionCompile
+	injectionSets     map[string]*injectionSet
+	generation        uint64
+	// searchCount counts the injection searches that reached the regex engine.
+	searchCount int
+}
+
+// nextGeneration returns a number that identifies one scan of one line. Each run of
+// the line loop takes its own, so a nested capture scan cannot be confused with the
+// line around it.
+func (m *compileMemo) nextGeneration() uint64 {
+	m.generation++
+	return m.generation
+}
+
+// injectionSet is the combined scanner for one list of matching injections.
+type injectionSet struct {
+	entry *memoEntry
+	// priorities holds, per pattern of the scanner, the priority of its injection.
+	priorities []grammar.Priority
+	search     injectionSearch
+	searched   bool
+}
+
+// injectionRules returns the flattened rules of injections[idx], compiled once.
+func (m *compileMemo) injectionRules(idx int, inj *grammar.Injection, g *grammar.Grammar) ([]grammar.CompiledRule, error) {
+	if c, ok := m.injectionCompiles[idx]; ok {
+		return c.rules, c.err
+	}
+	var rules []grammar.Rule
+	switch r := inj.Rule.(type) {
+	case *grammar.CollectionRule:
+		rules = r.Patterns
+	default:
+		rules = []grammar.Rule{inj.Rule}
+	}
+	// An injector grammar's rules resolve includes against that grammar, as in
+	// vscode-textmate, not against the grammar they are injected into.
+	if inj.Grammar != nil {
+		g = inj.Grammar
+	}
+	var c injectionCompile
+	compiled, err := grammar.CompilePatternsWithBase(rules, g, grammar.RepositoryFor(inj.Rule, g), m.base, nil, m.resolver)
+	if err != nil {
+		c.err = err
+	} else {
+		c.rules = compiled.Rules
+	}
+	m.injectionCompiles[idx] = c
+	return c.rules, c.err
+}
+
+// injectionSetFor returns the combined scanner for hits, building it on first sight.
+// An injection that fails to compile is left out, as it is skipped when injections
+// are tried one by one.
+func (m *compileMemo) injectionSetFor(ctx context.Context, hits []injectionHit, injections []grammar.Injection, g *grammar.Grammar) *injectionSet {
+	key := make([]byte, 0, len(hits)*5)
+	for _, hit := range hits {
+		// The same injection can match with a different priority under other scopes,
+		// when another part of its selector is the one that matches.
+		key = strconv.AppendInt(key, int64(hit.index), 10)
+		key = append(key, ':')
+		key = strconv.AppendInt(key, int64(hit.priority), 10)
+		key = append(key, ',')
+	}
+	if set, ok := m.injectionSets[string(key)]; ok {
+		return set
+	}
+	set := m.buildInjectionSet(ctx, hits, injections, g, false)
+	if set.entry.err != nil {
+		// One pattern the engine rejects must not disable the other injections.
+		set = m.buildInjectionSet(ctx, hits, injections, g, true)
+	}
+	m.injectionSets[string(key)] = set
+	return set
+}
+
+func (m *compileMemo) buildInjectionSet(ctx context.Context, hits []injectionHit, injections []grammar.Injection, g *grammar.Grammar, checkEach bool) *injectionSet {
+	set := &injectionSet{}
+	var rules []grammar.CompiledRule
+	for _, hit := range hits {
+		inj := &injections[hit.index]
+		compiled, err := m.injectionRules(hit.index, inj, g)
+		if err != nil || len(compiled) == 0 {
+			continue
+		}
+		if checkEach && m.getOrCompileInjection(ctx, hit.index, inj, g).err != nil {
+			continue
+		}
+		rules = append(rules, compiled...)
+		for range compiled {
+			set.priorities = append(set.priorities, hit.priority)
+		}
+	}
+	set.entry = m.resolveScanner(ctx, rules)
+	set.entry.usesAnchor = usesAnchor(rules)
+	return set
+}
+
+// usesAnchor reports whether any pattern contains \G.
+func usesAnchor(rules []grammar.CompiledRule) bool {
+	for _, cr := range rules {
+		if bytes.Contains(cr.Pattern, []byte(`\G`)) {
+			return true
+		}
+	}
+	return false
+}
+
+// findSetMatch searches an injection set from pos. It reuses the set's previous
+// search under the rule vscode-oniguruma applies per pattern: same line, same search
+// options that matter, a start at or after the earlier start, and an earlier result
+// that was either no match or a match starting at or after pos. In those cases a new
+// search would return the same result. A set with a \G pattern is always searched.
+func (m *compileMemo) findSetMatch(
+	ctx context.Context,
+	set *injectionSet,
+	line []byte,
+	pos int,
+	options oniguruma.SearchOptions,
+	generation uint64,
+) (*matchResult, error) {
+	cacheable := !set.entry.usesAnchor
+	// The not at begin position option only makes \G fail. A set without \G gives
+	// the same result with or without it, so the option is left out of the cache key.
+	key := options &^ oniguruma.SearchOptionNotBeginPosition
+	if cacheable && set.searched {
+		c := &set.search
+		if c.generation == generation && c.options == key && pos >= c.start {
+			if c.result == nil || c.result.match.Captures[0].Start >= pos {
+				return c.result, nil
+			}
+		}
+	}
+	m.searchCount++
+	mr, err := findNextMatch(ctx, set.entry, line, pos, options)
+	if err != nil {
+		return nil, err
+	}
+	if cacheable {
+		set.search = injectionSearch{generation: generation, options: key, start: pos, result: mr}
+		set.searched = true
+	}
+	return mr, nil
 }
 
 func newCompileMemo(onigLib oniguruma.OnigLib, resolver grammar.GrammarResolver) *compileMemo {
@@ -61,6 +232,9 @@ func newCompileMemo(onigLib oniguruma.OnigLib, resolver grammar.GrammarResolver)
 		whiles:       make(map[*grammar.WhileRule]*memoEntry),
 		injections:   make(map[int]*memoEntry),
 		captureRoots: make(map[*grammar.CaptureRule]*grammar.CollectionRule),
+
+		injectionCompiles: make(map[int]injectionCompile),
+		injectionSets:     make(map[string]*injectionSet),
 	}
 }
 
@@ -169,25 +343,13 @@ func (m *compileMemo) getOrCompileInjection(
 		return e
 	}
 
-	var rules []grammar.Rule
-	switch r := inj.Rule.(type) {
-	case *grammar.CollectionRule:
-		rules = r.Patterns
-	default:
-		rules = []grammar.Rule{inj.Rule}
-	}
-
 	var e *memoEntry
-	// An injector grammar's rules resolve includes against that grammar, as in
-	// vscode-textmate, not against the grammar they are injected into.
-	if inj.Grammar != nil {
-		g = inj.Grammar
-	}
-	compiled, err := grammar.CompilePatternsWithBase(rules, g, grammar.RepositoryFor(inj.Rule, g), m.base, nil, m.resolver)
+	compiled, err := m.injectionRules(idx, inj, g)
 	if err != nil {
 		e = &memoEntry{err: err}
 	} else {
-		e = m.resolveScanner(ctx, compiled.Rules)
+		e = m.resolveScanner(ctx, compiled)
+		e.usesAnchor = usesAnchor(compiled)
 	}
 	m.injections[idx] = e
 	return e

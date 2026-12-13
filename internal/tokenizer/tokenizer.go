@@ -47,6 +47,9 @@ func Tokenize(
 
 	memo := newCompileMemo(onigLib, res)
 	memo.base = g
+	if onTokenizeDone != nil {
+		defer func() { onTokenizeDone(memo) }()
+	}
 
 	state := newStateStack(nil, g.ScopeName)
 

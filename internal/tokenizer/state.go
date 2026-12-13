@@ -23,6 +23,14 @@ type StackFrame struct {
 // The root frame (index 0) is never popped.
 type StateStack struct {
 	frames []StackFrame
+
+	// injHits caches the injections whose selector matches the current scopes, in
+	// the order they are tried, and injSet their combined scanner. The scopes change
+	// only when a frame is pushed or popped, so the cache is dropped there and
+	// nowhere else.
+	injHits      []injectionHit
+	injSet       *injectionSet
+	injHitsValid bool
 }
 
 func newStateStack(rule grammar.Rule, rootScope string) *StateStack {
@@ -37,10 +45,12 @@ func newStateStack(rule grammar.Rule, rootScope string) *StateStack {
 }
 
 func (s *StateStack) push(frame StackFrame) {
+	s.injHitsValid = false
 	s.frames = append(s.frames, frame)
 }
 
 func (s *StateStack) pushBeginEnd(rule *grammar.BeginEndRule, endRule *grammar.EndRule, anchorPos, enterPos int, resolvedName, resolvedContentName string, contentGrammar *grammar.Grammar) {
+	s.injHitsValid = false
 	s.frames = append(s.frames, StackFrame{
 		Rule:           rule,
 		ContentGrammar: contentGrammar,
@@ -53,6 +63,7 @@ func (s *StateStack) pushBeginEnd(rule *grammar.BeginEndRule, endRule *grammar.E
 }
 
 func (s *StateStack) pushBeginWhile(rule *grammar.BeginWhileRule, whileRule *grammar.WhileRule, anchorPos, enterPos int, resolvedName, resolvedContentName string, contentGrammar *grammar.Grammar) {
+	s.injHitsValid = false
 	s.frames = append(s.frames, StackFrame{
 		Rule:           rule,
 		ContentGrammar: contentGrammar,
@@ -70,12 +81,14 @@ func (s *StateStack) pop() StackFrame {
 	}
 	top := s.frames[len(s.frames)-1]
 	s.frames = s.frames[:len(s.frames)-1]
+	s.injHitsValid = false
 	return top
 }
 
 func (s *StateStack) safePop() {
 	if len(s.frames) > 1 {
 		s.frames = s.frames[:len(s.frames)-1]
+		s.injHitsValid = false
 	}
 }
 
