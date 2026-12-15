@@ -185,8 +185,17 @@ func parseRule(raw rawRule, ids *idCounter) (Rule, error) {
 				Name: raw.Name,
 			}, nil
 		}
-		return nil, nil
+		// vscode-textmate keeps a rule without a usable match, begin or patterns
+		// as a rule that adds nothing to a scanner. It still counts as a present
+		// child, which keeps its parent from being skipped as hollow.
+		return &CollectionRule{ID: ids.nextID()}, nil
 	}
+}
+
+// isEmptyRule reports whether r is a rule that adds nothing to a scanner.
+func isEmptyRule(r Rule) bool {
+	c, ok := r.(*CollectionRule)
+	return ok && len(c.Patterns) == 0 && len(c.Repository) == 0
 }
 
 func parseRepository(rawRepo json.RawMessage, ids *idCounter) (map[string]Rule, error) {
@@ -220,9 +229,7 @@ func parseRepository(rawRepo json.RawMessage, ids *idCounter) (map[string]Rule, 
 			if err != nil {
 				return nil, fmt.Errorf("repository[%s]: %w", key, err)
 			}
-			if len(children) > 0 {
-				repo[key] = &CollectionRule{ID: ids.nextID(), Patterns: children}
-			}
+			repo[key] = &CollectionRule{ID: ids.nextID(), Patterns: children}
 			continue
 		}
 	}
@@ -287,7 +294,8 @@ func parseInjections(raw rawInjections, ids *idCounter) ([]Injection, error) {
 		if err != nil {
 			return nil, fmt.Errorf("injection[%s]: %w", selectorStr, err)
 		}
-		if r == nil {
+		// An injection without patterns can never match; skip its selector.
+		if r == nil || isEmptyRule(r) {
 			continue
 		}
 		sel, err := ParseSelector(selectorStr)

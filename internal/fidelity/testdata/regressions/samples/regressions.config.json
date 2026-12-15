@@ -12,10 +12,12 @@
     "glimmer-js",
     "glimmer-ts",
     "jison",
+    "markdown",
     "objective-c",
     "po",
     "pug",
-    "razor"
+    "razor",
+    "xml"
   ],
   "samplesDir": "../../internal/fidelity/testdata/regressions/samples",
   "outputDir": "../../internal/fidelity/testdata/regressions"

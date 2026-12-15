@@ -16,5 +16,7 @@ Edge comments and embedded blocks, Jison strings and comments in actions, and a 
 The other samples each pin one vscode-textmate rule: `angular-ts` and `pug` a grammar injected
 through `injectTo` (and, for `pug`, an empty `begin` pattern), `fortran-fixed-form` a `$base`
 include reached through another grammar, `objective-c` a rule under a collection with its own
-repository, `po` the `\z` anchor, and `razor` a scope name that refers to a group that did not
-match.
+repository, `po` the `\z` anchor, `razor` a scope name that refers to a group that did not
+match, `xml` a `begin` rule without `end`, which closes right after `begin` (a `--` inside a
+comment and a `<%--`), and `markdown` a `vue` fence whose capture has an empty `patterns`
+list.

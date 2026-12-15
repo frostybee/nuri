@@ -51,6 +51,54 @@ func TestZAnchorNeverEndsARuleOnALineWithANewline(t *testing.T) {
 	}
 }
 
+// Expected tokens are vscode-textmate's own output for this grammar and input.
+func TestEmptyRulesCountAsPresentChildren(t *testing.T) {
+	ctx := context.Background()
+	g := loadMiniGrammar(t, "empty_rules.json")
+	text := "a( x ) y\nb( x ) y\nc( x ) y\nd( x ) y\ne( x ) y\nfff y\ng( x ) y\nh( x ) y\nz"
+	result, err := Tokenize(ctx, []byte(text), g, newTestOnigLib(t), TokenizeOptions{})
+	if err != nil {
+		t.Fatalf("Tokenize: %v", err)
+	}
+	const root = "source.test-empty-rules"
+	kept := map[int]string{
+		0: "kept.empty-object.test",
+		1: "kept.empty-repository-entry.test",
+		3: "kept.empty-match.test",
+		4: "kept.name-only.test",
+		6: "begin.beside-empty-match.test",
+		7: "begin-end.beside-empty-while.test",
+	}
+	for line, scope := range kept {
+		tokens := result.Lines[line]
+		if len(tokens) != 4 {
+			dumpTokens(t, tokens)
+			t.Errorf("line %d: %d tokens, want 4", line+1, len(tokens))
+			continue
+		}
+		for _, start := range []int{0, 2, 5} {
+			if got := tokenScopes(t, tokens, start); !slices.Equal(got, []string{root, scope}) {
+				t.Errorf("line %d token at %d: %v, want %v", line+1, start, got, []string{root, scope})
+			}
+		}
+		if got := tokenScopes(t, tokens, 6); !slices.Equal(got, []string{root}) {
+			t.Errorf("line %d after the rule: %v, want %v", line+1, got, []string{root})
+		}
+	}
+	// A begin rule whose only child is a missing include is still removed.
+	if tokens := result.Lines[2]; len(tokens) != 1 || !slices.Equal(tokens[0].Scopes, []string{root}) {
+		dumpTokens(t, tokens)
+		t.Errorf("line 3: want one token with the root scope only")
+	}
+	want := []string{root, "match.beside-empty-include.test"}
+	if got := tokenScopes(t, result.Lines[5], 0); !slices.Equal(got, want) {
+		t.Errorf("fff: %v, want %v", got, want)
+	}
+	if got := tokenScopes(t, result.Lines[8], 0); !slices.Equal(got, []string{root}) {
+		t.Errorf("last line: %v, want %v", got, []string{root})
+	}
+}
+
 type injectorResolver struct {
 	injectors map[string][]*grammar.Grammar
 }
