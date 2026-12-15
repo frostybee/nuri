@@ -22,6 +22,11 @@ type instance struct {
 	// cache dies with the module on Close or poison-swap.
 	scanners map[uint64][]cachedScanner
 
+	// patterns maps a pattern source to its compiled handle. A pattern is
+	// compiled once per instance and shared by every scanner that lists it, with
+	// the result of its last search. Like scanners, handles are never freed.
+	patterns map[string]uint32
+
 	// Persistent FFI buffers (single-goroutine while checked out of the
 	// pool, so no locking). curText pins the Go slice last uploaded to
 	// textPtr: while the reference is live the allocator cannot reuse its
@@ -34,13 +39,24 @@ type instance struct {
 	resultPtr uint32
 	callStack [8]uint64
 
+	// Text ids for the scanner's per-pattern result cache. An id names the exact
+	// bytes a search sees, so it changes with the length as well as the buffer:
+	// fullID belongs to the whole uploaded text and prefixID to its prefix of
+	// prefixLen bytes, the one capture retokenization is currently searching.
+	textSeq   uint64
+	fullID    uint64
+	prefixID  uint64
+	prefixLen int
+
 	fnMalloc        api.Function
 	fnFree          api.Function
 	fnInit          api.Function
+	fnNewPattern    api.Function
 	fnCreateScanner api.Function
 	fnFindNextMatch api.Function
 	fnFreeScanner   api.Function
 	fnGetLastError  api.Function
+	fnSearchCount   api.Function
 }
 
 // cachedScanner pairs a compiled scanner with an exact copy of the pattern
@@ -155,55 +171,61 @@ func (inst *instance) lastError(ctx context.Context) string {
 	return string(buf)
 }
 
+// pattern returns the handle of a compiled pattern, compiling it on first use.
+// A pattern that fails to compile is not remembered.
+func (inst *instance) pattern(ctx context.Context, source []byte) (uint32, error) {
+	if handle, ok := inst.patterns[string(source)]; ok {
+		return handle, nil
+	}
+
+	// malloc(0) may return null, and an empty pattern is valid.
+	ptr, err := inst.wasmAlloc(ctx, uint32(max(len(source), 1)))
+	if err != nil {
+		return 0, fmt.Errorf("oniguruma: alloc pattern: %w", err)
+	}
+	inst.mem.Write(ptr, source)
+	results, err := inst.fnNewPattern.Call(ctx, uint64(ptr), uint64(len(source)))
+	inst.wasmFree(ctx, ptr)
+	if err != nil {
+		return 0, fmt.Errorf("oniguruma: onig_pattern_new call: %w", err)
+	}
+	handle := uint32(results[0])
+	if handle == 0 {
+		return 0, fmt.Errorf("oniguruma: create_onig_scanner failed: %s", inst.lastError(ctx))
+	}
+	inst.patterns[string(source)] = handle
+	return handle, nil
+}
+
 func (inst *instance) NewScanner(ctx context.Context, patterns [][]byte) (*Scanner, error) {
 	if len(patterns) == 0 {
 		return nil, fmt.Errorf("oniguruma: no patterns provided")
 	}
 
-	totalLen := 0
-	for _, p := range patterns {
-		totalLen += len(p)
-	}
-
-	patBuf := make([]byte, totalLen)
-	lengths := make([]int32, len(patterns))
-	off := 0
+	handles := make([]byte, len(patterns)*4)
 	for i, p := range patterns {
-		copy(patBuf[off:], p)
-		lengths[i] = int32(len(p))
-		off += len(p)
+		handle, err := inst.pattern(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		binary.LittleEndian.PutUint32(handles[i*4:], handle)
 	}
 
-	patPtr, err := inst.wasmAlloc(ctx, uint32(totalLen))
+	handlesPtr, err := inst.wasmAlloc(ctx, uint32(len(handles)))
 	if err != nil {
-		return nil, fmt.Errorf("oniguruma: alloc patterns: %w", err)
+		return nil, fmt.Errorf("oniguruma: alloc pattern handles: %w", err)
 	}
-	inst.mem.Write(patPtr, patBuf)
+	inst.mem.Write(handlesPtr, handles)
 
-	lenBufSize := uint32(len(patterns) * 4)
-	lenPtr, err := inst.wasmAlloc(ctx, lenBufSize)
-	if err != nil {
-		inst.wasmFree(ctx, patPtr)
-		return nil, fmt.Errorf("oniguruma: alloc lengths: %w", err)
-	}
-	lenBuf := make([]byte, lenBufSize)
-	for i, l := range lengths {
-		binary.LittleEndian.PutUint32(lenBuf[i*4:], uint32(l))
-	}
-	inst.mem.Write(lenPtr, lenBuf)
-
-	results, err := inst.fnCreateScanner.Call(ctx,
-		uint64(patPtr), uint64(lenPtr), uint64(len(patterns)))
-	inst.wasmFree(ctx, patPtr)
-	inst.wasmFree(ctx, lenPtr)
+	results, err := inst.fnCreateScanner.Call(ctx, uint64(handlesPtr), uint64(len(patterns)))
+	inst.wasmFree(ctx, handlesPtr)
 
 	if err != nil {
 		return nil, fmt.Errorf("oniguruma: create_onig_scanner call: %w", err)
 	}
 	scannerPtr := uint32(results[0])
 	if scannerPtr == 0 {
-		errMsg := inst.lastError(ctx)
-		return nil, fmt.Errorf("oniguruma: create_onig_scanner failed: %s", errMsg)
+		return nil, fmt.Errorf("oniguruma: create_onig_scanner failed: out of memory")
 	}
 
 	return &Scanner{

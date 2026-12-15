@@ -93,13 +93,16 @@ func (e *Engine) newInstance(ctx context.Context) (*instance, error) {
 		module:         mod,
 		mem:            mod.Memory(),
 		scanners:       make(map[uint64][]cachedScanner),
+		patterns:       make(map[string]uint32),
 		fnMalloc:       mod.ExportedFunction("malloc"),
 		fnFree:         mod.ExportedFunction("free"),
 		fnInit:         mod.ExportedFunction("onig_scanner_init"),
+		fnNewPattern:   mod.ExportedFunction("onig_pattern_new"),
 		fnCreateScanner: mod.ExportedFunction("create_onig_scanner"),
 		fnFindNextMatch: mod.ExportedFunction("find_next_match"),
 		fnFreeScanner:  mod.ExportedFunction("free_onig_scanner"),
 		fnGetLastError: mod.ExportedFunction("get_last_onig_error"),
+		fnSearchCount:  mod.ExportedFunction("get_onig_search_count"),
 	}
 
 	results, err := inst.fnInit.Call(ctx)

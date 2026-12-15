@@ -63,19 +63,36 @@ The `emcc` flags:
 
 ## Exported ABI
 
-These exports are the contract between the WASM module and `internal/oniguruma/`. Changing a signature here means changing `engine.go`, `instance.go`, and `scanner.go` in lockstep.
+These exports are the contract between the WASM module and `internal/oniguruma/`. Changing a signature here means changing `engine.go`, `instance.go`, and `scanner.go` in lockstep, and a new export must be added to `EXPORTED_FUNCTIONS` in the `Dockerfile`.
 
 | Export | C signature | Behavior |
 |---|---|---|
 | `onig_scanner_init` | `int onig_scanner_init(void)` | Called once per instance at instantiation. Initializes Oniguruma with UTF-8 encoding and sets the match stack limit to 100000. Returns 0 on success. |
-| `create_onig_scanner` | `uintptr_t create_onig_scanner(const char *patterns_buf, const int *lengths, int count)` | Compiles `count` patterns from one concatenated buffer. Returns an opaque handle, or 0 on failure (call `get_last_onig_error` for the reason). |
-| `find_next_match` | `int find_next_match(uintptr_t scanner, const char *str, int str_len, int start_pos, int *result_buf, int result_buf_size, int options)` | Searches every pattern and keeps the leftmost match, with ties broken by lowest pattern index. Writes `[patternIndex, numRegs, beg0, end0, beg1, end1, ...]` into `result_buf`. Returns `numRegs`, `-1` for no match, `-2` for an allocation or buffer failure. |
-| `free_onig_scanner` | `void free_onig_scanner(uintptr_t scanner)` | Frees the compiled patterns and the handle. |
+| `onig_pattern_new` | `uintptr_t onig_pattern_new(const char *source, int length)` | Compiles one pattern. Returns an opaque handle, or 0 on failure (call `get_last_onig_error` for the reason). A pattern lives as long as the instance; there is no call to free one. |
+| `create_onig_scanner` | `uintptr_t create_onig_scanner(const uintptr_t *patterns, int count)` | Builds a scanner over `count` pattern handles, in order. Returns an opaque handle, or 0 if memory runs out. The scanner refers to the patterns and does not own them. |
+| `find_next_match` | `int find_next_match(uintptr_t scanner, const char *str, int str_len, int start_pos, int *result_buf, int result_buf_size, int options, uint64_t str_id)` | Returns the leftmost match among the scanner's patterns, with ties broken by lowest pattern index. `str_id` identifies the bytes `str[0..str_len)` for the result cache described below; 0 searches every pattern without the cache. Writes `[patternIndex, numRegs, beg0, end0, beg1, end1, ...]` into `result_buf`. Returns `numRegs`, `-1` for no match, `-2` when `result_buf` is too small to hold a result. |
+| `free_onig_scanner` | `void free_onig_scanner(uintptr_t scanner)` | Frees the scanner. Its patterns stay compiled. |
 | `get_last_onig_error` | `int get_last_onig_error(char *buf, int buf_size)` | Copies the last Oniguruma error message (up to 255 bytes) into `buf` and returns its length. This is what surfaces invalid regex syntax in a grammar as a real message instead of an opaque failure. |
-| `malloc` / `free` | Emscripten runtime | The Go side manages linear-memory buffers through these. Pattern and length buffers are allocated and freed around each `create_onig_scanner` call (`instance.go`); the source-text and result buffers are kept and grown across calls (`scanner.go`). |
+| `get_onig_search_count` | `unsigned int get_onig_search_count(void)` | Returns how many pattern searches have reached `onig_search` on this instance. The tests of the result cache use it; nothing else does. |
+| `malloc` / `free` | Emscripten runtime | The Go side manages linear-memory buffers through these. A pattern's source is allocated and freed around its `onig_pattern_new` call, and the handle array around each `create_onig_scanner` call (`instance.go`); the source-text and result buffers are kept and grown across calls (`scanner.go`). |
 | `__initialize` | Emscripten runtime | The standalone reactor initializer. Nothing in `internal/oniguruma/` looks it up or calls it, so it is exported for the runtime's benefit at instantiation rather than for the Go code. |
 
 The leftmost-wins tie-break in `find_next_match` (`onig_scanner.c`) is tokenization semantics, not an optimization detail. Which rule wins when several patterns match at the same position determines the resulting token stream, so this comparison is not safe to "clean up" without regenerating and re-checking the fidelity fixtures.
+
+### Result cache
+
+`find_next_match` does not always search every pattern. It follows vscode-oniguruma, the engine behind the reference output, in two ways:
+
+- **Early stop:** the loop ends at the first pattern that matches at `start_pos`. No match can start earlier, and a lower index wins a tie, so the remaining patterns cannot change the result.
+- **Last result per pattern:** each pattern keeps the result of its last search. The result is reused when the text is the same (`str_id`), the search options that matter to the pattern are the same, the new start is at or after the earlier start, and the earlier result was either no match or a match starting at or after the new start.
+
+Two search options can change a result, each for one anchor. `ONIG_OPTION_NOT_BEGIN_STRING` matters only to a pattern containing `\A`, and `ONIG_OPTION_NOT_BEGIN_POSITION` only to a pattern containing `\G`. A pattern containing `\G` is never reused while the anchor is live, because its result depends on the start position; with `ONIG_OPTION_NOT_BEGIN_POSITION` the anchor cannot match and the pattern is cached like any other.
+
+Because a pattern is compiled once per instance and shared between scanners, a result found through one scanner is reused through the next scanner that lists the same pattern.
+
+The Go side chooses `str_id` (`textID` in `scanner.go`). The id names the exact bytes a search sees, so a prefix of the uploaded line gets a different id from the whole line: a pattern such as `a$` matches differently where the text ends. Passing the same id for different bytes returns stale results.
+
+`TestPatternCacheDoesNotChangeTokens` (`internal/oniguruma/`) tokenizes every fixture sample with the cache on and off and compares the tokens. Run it after any change to the cache.
 
 ### Imports
 

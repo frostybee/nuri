@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-07T06:16:07Z",
+  "generatedAt": "2026-12-15T16:17:27Z",
   "module": "github.com/frostybee/nuri",
   "submodules": {
     "grammars-themes": {
@@ -17,7 +17,7 @@
   "artifacts": {
     "onig.wasm": {
       "path": "resources/wasm/onig.wasm",
-      "sha256": "bbeef268e9f542b0b45d9747ebf990782402b506be777789d5b7aa227e2c27ca"
+      "sha256": "091e2b0070ca29052cd502698fb7c55a05636e9fafe5baacb26c87bcd5be3fdb"
     }
   },
   "grammars": {

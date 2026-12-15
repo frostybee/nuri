@@ -6,10 +6,42 @@
 static char g_last_error[256];
 static int  g_last_error_len;
 
+/* Searches that reached onig_search, for tests of the result cache. */
+static unsigned int g_search_count;
+
+/*
+ * A compiled pattern with the result of its last search, as in vscode-oniguruma:
+ * a result is reused for the same text and the same search options from any later
+ * start position, when it is a no-match or a match that does not start before
+ * that position.
+ *
+ * A pattern is compiled once per instance and shared by every scanner that lists
+ * it, so a result found through one scanner is reused through the next.
+ */
 typedef struct {
-    OnigRegex *regexes;
+    OnigRegex regex;
+    OnigRegion *region;
+    uint64_t str_id;   /* text of the cached search; 0 = nothing cached */
+    int pos;           /* start position of the cached search */
+    int options;       /* search options of the cached search, masked by anchor_bits */
+    int anchor_bits;   /* the search options that can change this pattern's result */
+    char has_g_anchor;
+    char matched;
+} OnigPattern;
+
+/* An ordered list of patterns. The scanner does not own them. */
+typedef struct {
+    OnigPattern **patterns;
     int count;
 } OnigScanner;
+
+/* Reports whether the pattern source contains a backslash followed by letter. */
+static int has_anchor(const char *p, int len, char letter) {
+    for (int i = 0; i + 1 < len; i++) {
+        if (p[i] == '\\' && p[i + 1] == letter) return 1;
+    }
+    return 0;
+}
 
 int onig_scanner_init(void) {
     OnigEncoding encs[] = { ONIG_ENCODING_UTF8 };
@@ -31,107 +63,129 @@ static void set_last_error(int code, OnigErrorInfo *einfo) {
     g_last_error_len = len;
 }
 
-uintptr_t create_onig_scanner(
-    const char *patterns_buf,
-    const int  *lengths,
-    int count
-) {
+/*
+ * Compiles one pattern. Returns its handle, or 0 on failure (the reason is in
+ * get_last_onig_error). A pattern lives as long as the instance.
+ */
+uintptr_t onig_pattern_new(const char *source, int length) {
+    OnigPattern *pat = (OnigPattern *)calloc(1, sizeof(OnigPattern));
+    if (!pat) return 0;
+
+    OnigErrorInfo einfo;
+    int r = onig_new(
+        &pat->regex,
+        (const UChar *)source,
+        (const UChar *)(source + length),
+        ONIG_OPTION_CAPTURE_GROUP,
+        ONIG_ENCODING_UTF8,
+        ONIG_SYNTAX_DEFAULT,
+        &einfo
+    );
+    if (r != ONIG_NORMAL) {
+        set_last_error(r, &einfo);
+        free(pat);
+        return 0;
+    }
+    pat->region = onig_region_new();
+    if (!pat->region) {
+        onig_free(pat->regex);
+        free(pat);
+        return 0;
+    }
+    /* \A reacts to NOT_BEGIN_STRING and \G to NOT_BEGIN_POSITION; a pattern
+       without the anchor gives the same result with or without the option. */
+    pat->has_g_anchor = (char)has_anchor(source, length, 'G');
+    if (has_anchor(source, length, 'A')) pat->anchor_bits |= ONIG_OPTION_NOT_BEGIN_STRING;
+    if (pat->has_g_anchor) pat->anchor_bits |= ONIG_OPTION_NOT_BEGIN_POSITION;
+    return (uintptr_t)pat;
+}
+
+/* Builds a scanner over count pattern handles, in order. Returns 0 on failure. */
+uintptr_t create_onig_scanner(const uintptr_t *patterns, int count) {
     OnigScanner *scanner = (OnigScanner *)malloc(sizeof(OnigScanner));
     if (!scanner) return 0;
 
-    scanner->regexes = (OnigRegex *)malloc(sizeof(OnigRegex) * count);
-    if (!scanner->regexes) {
+    scanner->patterns = (OnigPattern **)malloc(sizeof(OnigPattern *) * count);
+    if (!scanner->patterns) {
         free(scanner);
         return 0;
     }
-    scanner->count = count;
-
-    const char *p = patterns_buf;
     for (int i = 0; i < count; i++) {
-        OnigErrorInfo einfo;
-        int r = onig_new(
-            &scanner->regexes[i],
-            (const UChar *)p,
-            (const UChar *)(p + lengths[i]),
-            ONIG_OPTION_CAPTURE_GROUP,
-            ONIG_ENCODING_UTF8,
-            ONIG_SYNTAX_DEFAULT,
-            &einfo
-        );
-        if (r != ONIG_NORMAL) {
-            set_last_error(r, &einfo);
-            for (int j = 0; j < i; j++)
-                onig_free(scanner->regexes[j]);
-            free(scanner->regexes);
-            free(scanner);
-            return 0;
-        }
-        p += lengths[i];
+        scanner->patterns[i] = (OnigPattern *)patterns[i];
     }
-
+    scanner->count = count;
     return (uintptr_t)scanner;
 }
 
+/*
+ * str_id identifies the bytes str[0..str_len): the caller passes a new value
+ * whenever they change, and 0 to search every pattern without the cache.
+ */
 int find_next_match(
     uintptr_t scanner_ptr,
     const char *str, int str_len, int start_pos,
     int *result_buf, int result_buf_size,
-    int options
+    int options,
+    uint64_t str_id
 ) {
     OnigScanner *scanner = (OnigScanner *)scanner_ptr;
-    OnigRegion *region = onig_region_new();
-    if (!region) return -2;
 
     int best_idx = -1;
-    int best_start = str_len + 1;
-    int best_num_regs = 0;
-
-    OnigRegion *best_region = onig_region_new();
-    if (!best_region) {
-        onig_region_free(region, 1);
-        return -2;
-    }
+    int best_start = 0;
 
     for (int i = 0; i < scanner->count; i++) {
-        onig_region_clear(region);
+        OnigPattern *pat = scanner->patterns[i];
+        int key = options & pat->anchor_bits;
+        /* The result of a live \G depends on the start position, so it is never
+           reused; with NOT_BEGIN_POSITION the anchor cannot match at all. */
+        int cacheable = str_id != 0 &&
+            (!pat->has_g_anchor || (options & ONIG_OPTION_NOT_BEGIN_POSITION));
 
-        int r = onig_search(
-            scanner->regexes[i],
-            (const UChar *)str,
-            (const UChar *)(str + str_len),
-            (const UChar *)(str + start_pos),
-            (const UChar *)(str + str_len),
-            region,
-            (OnigOptionType)options
-        );
+        int reuse = cacheable &&
+            pat->str_id == str_id &&
+            pat->options == key &&
+            pat->pos <= start_pos &&
+            (!pat->matched || pat->region->beg[0] >= start_pos);
 
-        if (r >= 0) {
-            int match_start = region->beg[0];
-            if (match_start < best_start ||
-                (match_start == best_start && i < best_idx)) {
+        if (!reuse) {
+            g_search_count++;
+            int r = onig_search(
+                pat->regex,
+                (const UChar *)str,
+                (const UChar *)(str + str_len),
+                (const UChar *)(str + start_pos),
+                (const UChar *)(str + str_len),
+                pat->region,
+                (OnigOptionType)options
+            );
+            pat->matched = (char)(r >= 0);
+            pat->str_id = cacheable ? str_id : 0;
+            pat->pos = start_pos;
+            pat->options = key;
+        }
+
+        if (pat->matched) {
+            int match_start = pat->region->beg[0];
+            if (best_idx < 0 || match_start < best_start) {
                 best_idx = i;
                 best_start = match_start;
-                best_num_regs = region->num_regs;
-
-                onig_region_copy(best_region, region);
             }
+            /* Nothing starts before start_pos and a lower index wins a tie, so
+               the remaining patterns cannot change the result. */
+            if (match_start == start_pos) break;
         }
     }
 
-    onig_region_free(region, 1);
+    if (best_idx < 0) return -1;
 
-    if (best_idx < 0) {
-        onig_region_free(best_region, 1);
-        return -1;
-    }
+    OnigRegion *best_region = scanner->patterns[best_idx]->region;
+    int best_num_regs = best_region->num_regs;
 
     int slots_needed = 2 + best_num_regs * 2;
     if (slots_needed > result_buf_size) {
         if (result_buf_size >= 2) {
             best_num_regs = (result_buf_size - 2) / 2;
-            slots_needed = 2 + best_num_regs * 2;
         } else {
-            onig_region_free(best_region, 1);
             return -2;
         }
     }
@@ -143,16 +197,13 @@ int find_next_match(
         result_buf[2 + i * 2 + 1] = best_region->end[i];
     }
 
-    onig_region_free(best_region, 1);
     return best_num_regs;
 }
 
 void free_onig_scanner(uintptr_t scanner_ptr) {
     OnigScanner *scanner = (OnigScanner *)scanner_ptr;
     if (!scanner) return;
-    for (int i = 0; i < scanner->count; i++)
-        onig_free(scanner->regexes[i]);
-    free(scanner->regexes);
+    free(scanner->patterns);
     free(scanner);
 }
 
@@ -163,4 +214,8 @@ int get_last_onig_error(char *buf, int buf_size) {
     memcpy(buf, g_last_error, len);
     buf[len] = '\0';
     return len;
+}
+
+unsigned int get_onig_search_count(void) {
+    return g_search_count;
 }

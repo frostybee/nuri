@@ -14,7 +14,7 @@ COPY onig_scanner.c .
 RUN emcc -O2 \
     -s STANDALONE_WASM=1 \
     --no-entry \
-    -s 'EXPORTED_FUNCTIONS=["_onig_scanner_init","_create_onig_scanner","_find_next_match","_free_onig_scanner","_get_last_onig_error","_malloc","_free","__initialize"]' \
+    -s 'EXPORTED_FUNCTIONS=["_onig_scanner_init","_onig_pattern_new","_create_onig_scanner","_find_next_match","_free_onig_scanner","_get_last_onig_error","_get_onig_search_count","_malloc","_free","__initialize"]' \
     -s ALLOW_MEMORY_GROWTH=1 \
     -Ionig-6.9.10/src \
     onig_scanner.c \
