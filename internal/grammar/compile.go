@@ -3,6 +3,7 @@ package grammar
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -115,8 +116,12 @@ func compileRule(rule Rule, g *Grammar, repo map[string]Rule, base *Grammar, vis
 		}
 
 	case *CollectionRule:
+		childRepo := repo
+		if g != nil {
+			childRepo = RepositoryFor(r, g)
+		}
 		for _, child := range r.Patterns {
-			if err := compileRule(child, g, repo, base, visited, resolver, result); err != nil {
+			if err := compileRule(child, g, childRepo, base, visited, resolver, result); err != nil {
 				return err
 			}
 		}
@@ -144,9 +149,11 @@ func isHollow(rule Rule, g *Grammar, repo map[string]Rule, resolver GrammarResol
 		patterns = r.Patterns
 	case *CollectionRule:
 		patterns = r.Patterns
-		repo = mergeRepository(repo, r.Repository)
 	default:
 		return false
+	}
+	if g != nil {
+		repo = RepositoryFor(rule, g)
 	}
 	return allFellAway(rule, patterns, g, repo, resolver, visiting)
 }
@@ -210,9 +217,8 @@ func fellAway(child Rule, g *Grammar, repo map[string]Rule, resolver GrammarReso
 }
 
 // RepositoryFor returns the repository a rule's child patterns resolve includes
-// against. vscode-textmate compiles a rule with the repository chain in force where
-// the rule is defined, so a rule nested under a collection that carries its own
-// repository keeps those keys when its patterns are compiled later, on their own.
+// against: the one assignScopeRepositories bound the rule to, or the grammar's root
+// repository when it was bound to that.
 func RepositoryFor(rule Rule, g *Grammar) map[string]Rule {
 	var scoped map[string]Rule
 	switch r := rule.(type) {
@@ -231,8 +237,21 @@ func RepositoryFor(rule Rule, g *Grammar) map[string]Rule {
 	return g.Repository
 }
 
-// assignScopeRepositories records, for every rule defined under a collection that
-// carries its own repository, the merged repository in force there.
+// assignScopeRepositories binds every rule to the repository vscode-textmate would
+// compile it with.
+//
+// vscode-textmate compiles a rule once, the first time a depth-first walk from the
+// grammar root reaches it, and resolves the #name includes inside it against the
+// repositories in force on that visit. A rule written at the top level but first
+// reached through a collection with its own repository therefore sees that
+// collection's keys, shadowing included. An include's target is compiled with the
+// includer's repositories, not with the ones around its own definition.
+//
+// Every rule is first bound to the repositories around its definition. The walk then
+// rebinds what it reaches: from the root patterns, then the injections in order, then
+// the top-level repository entries nothing has reached yet (they can only be reached
+// from another grammar, which starts at the top-level repository). A rule no walk
+// reaches keeps the binding of its definition.
 func assignScopeRepositories(g *Grammar) {
 	for _, r := range g.Patterns {
 		scopeRule(r, g.Repository, false)
@@ -242,6 +261,98 @@ func assignScopeRepositories(g *Grammar) {
 	}
 	for i := range g.Injections {
 		scopeRule(g.Injections[i].Rule, g.Repository, false)
+	}
+
+	visited := make(map[Rule]bool)
+	for _, r := range g.Patterns {
+		bindRule(r, g.Repository, false, visited)
+	}
+	for i := range g.Injections {
+		bindRule(g.Injections[i].Rule, g.Repository, false, visited)
+	}
+	keys := make([]string, 0, len(g.Repository))
+	for key := range g.Repository {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		bindRule(g.Repository[key], g.Repository, false, visited)
+	}
+}
+
+// bindRule binds rule to repo on its first visit, then walks what vscode-textmate
+// compiles with it, in its order: captures, child patterns, and the target of a
+// local include. local reports whether repo differs from the root repository.
+func bindRule(rule Rule, repo map[string]Rule, local bool, visited map[Rule]bool) {
+	if rule == nil || visited[rule] {
+		return
+	}
+	visited[rule] = true
+	bound := repo
+	if !local {
+		bound = nil
+	}
+	switch r := rule.(type) {
+	case *MatchRule:
+		bindCaptures(r.Captures, repo, local, visited)
+	case *BeginEndRule:
+		r.ScopeRepository = bound
+		bindCaptures(r.BeginCaptures, repo, local, visited)
+		bindCaptures(r.EndCaptures, repo, local, visited)
+		for _, child := range r.Patterns {
+			bindRule(child, repo, local, visited)
+		}
+	case *BeginWhileRule:
+		r.ScopeRepository = bound
+		bindCaptures(r.BeginCaptures, repo, local, visited)
+		bindCaptures(r.WhileCaptures, repo, local, visited)
+		for _, child := range r.Patterns {
+			bindRule(child, repo, local, visited)
+		}
+	case *CollectionRule:
+		if len(r.Repository) > 0 {
+			repo = mergeRepository(repo, r.Repository)
+			local = true
+			bound = repo
+		}
+		r.ScopeRepository = bound
+		for _, child := range r.Patterns {
+			bindRule(child, repo, local, visited)
+		}
+	case *IncludeRule:
+		if strings.HasPrefix(r.Include, "#") {
+			if target, ok := repo[r.Include[1:]]; ok {
+				bindRule(target, repo, local, visited)
+			}
+		}
+	}
+}
+
+// bindCaptures visits capture rules in group order, as vscode-textmate does.
+func bindCaptures(captures Captures, repo map[string]Rule, local bool, visited map[Rule]bool) {
+	keys := make([]string, 0, len(captures))
+	for key := range captures {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, _ := strconv.Atoi(keys[i])
+		b, _ := strconv.Atoi(keys[j])
+		return a < b
+	})
+	for _, key := range keys {
+		c := captures[key]
+		if c == nil || visited[c] {
+			continue
+		}
+		visited[c] = true
+		if local {
+			c.ScopeRepository = repo
+		} else {
+			c.ScopeRepository = nil
+		}
+		for _, child := range c.Patterns {
+			bindRule(child, repo, local, visited)
+		}
 	}
 }
 
@@ -346,11 +457,9 @@ func resolveInclude(include string, g *Grammar, repo map[string]Rule, base *Gram
 
 		switch v := r.(type) {
 		case *CollectionRule:
-			var childRepo map[string]Rule
-			if len(v.Repository) > 0 {
-				childRepo = mergeRepository(repo, v.Repository)
-			}
-			return resolveResult{repo: childRepo, rules: v.Patterns}, nil
+			// The target's patterns resolve against the repository it is bound to,
+			// which need not be the includer's.
+			return resolveResult{repo: RepositoryFor(v, g), rules: v.Patterns}, nil
 		default:
 			return resolveResult{rules: []Rule{r}}, nil
 		}

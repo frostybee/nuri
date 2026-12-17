@@ -99,6 +99,46 @@ func TestEmptyRulesCountAsPresentChildren(t *testing.T) {
 	}
 }
 
+// Expected scopes are vscode-textmate's own output for this grammar and input.
+func TestIncludesResolveInTheRepositoryOfTheFirstVisit(t *testing.T) {
+	ctx := context.Background()
+	g := loadMiniGrammar(t, "repository_binding.json")
+	text := "s( x )\nu( q )\nr( x )\nl( x )\nb( x )\nc[xx]\nd[xx]\ni( x )"
+	result, err := Tokenize(ctx, []byte(text), g, newTestOnigLib(t), TokenizeOptions{})
+	if err != nil {
+		t.Fatalf("Tokenize: %v", err)
+	}
+	const root = "source.test-binding"
+	cases := []struct {
+		line, start int
+		scopes      []string
+	}{
+		// Written at the top level, first reached through a collection whose
+		// repository shadows word.
+		{0, 3, []string{"shared.test", "nested.word.test"}},
+		// The key exists only in that collection's repository.
+		{1, 3, []string{"user.test", "nested.only.test"}},
+		// First reached from the root, so a later include from a collection with
+		// its own word does not rebind it.
+		{2, 3, []string{"rootfirst.test", "top.word.test"}},
+		{3, 3, []string{"late.test", "late.word.test"}},
+		// A repository on a begin rule is ignored.
+		{4, 3, []string{"beginrepo.test", "top.word.test"}},
+		// Capture patterns follow the repository of the rule they belong to.
+		{5, 2, []string{"nestedcapture.test", "nested.word.test"}},
+		{6, 2, []string{"rootcapture.test", "top.word.test"}},
+		// Injections are compiled against the top-level repository.
+		{7, 3, []string{"meta.injected.test", "top.word.test"}},
+	}
+	for _, tc := range cases {
+		want := append([]string{root}, tc.scopes...)
+		if got := tokenScopes(t, result.Lines[tc.line], tc.start); !slices.Equal(got, want) {
+			dumpTokens(t, result.Lines[tc.line])
+			t.Errorf("line %d: %v, want %v", tc.line+1, got, want)
+		}
+	}
+}
+
 type injectorResolver struct {
 	injectors map[string][]*grammar.Grammar
 }

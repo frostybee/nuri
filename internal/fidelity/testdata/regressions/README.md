@@ -20,3 +20,10 @@ repository, `po` the `\z` anchor, `razor` a scope name that refers to a group th
 match, `xml` a `begin` rule without `end`, which closes right after `begin` (a `--` inside a
 comment and a `<%--`), and `markdown` a `vue` fence whose capture has an empty `patterns`
 list.
+
+`samples/repository-binding.config.json`, with its samples under
+`samples/repository-binding/`, pins how `#name` includes resolve in grammars with a nested
+`repository`: HTML tags the grammar does not know, with attributes it does
+(`<foo class="x">`), the same construct through the grammars that enter HTML by key (Vue,
+Angular HTML, Razor, Wikitext), HAML for Ruby, the shadowed keys of Objective-C and
+Objective-C++, and Crystal. Regenerate it the same way, with its own config path.
