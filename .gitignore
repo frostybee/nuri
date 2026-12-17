@@ -67,3 +67,5 @@ tools/genfixtures/node_modules/
 internal/fidelity/testdata/golden-full/
 internal/fidelity/testdata/golden-theme-stress/
 internal/fidelity/testdata/golden-all/
+internal/fidelity/testdata/golden-mutations/
+internal/fidelity/testdata/mutation-samples/

@@ -22,6 +22,7 @@ const (
 	FixtureGoldenFullDir        = "testdata/golden-full"
 	FixtureGoldenThemeStressDir = "testdata/golden-theme-stress"
 	FixtureGoldenAllDir         = "testdata/golden-all"
+	FixtureGoldenMutationsDir   = "testdata/golden-mutations"
 	FixtureRegressionsDir       = "testdata/regressions"
 )
 

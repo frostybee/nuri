@@ -17,7 +17,9 @@ const grammarsThemesRoot = path.resolve(__dirname, '..', '..', '..', 'grammars-t
 const GRAMMAR_DIR = path.join(grammarsThemesRoot, 'packages', 'tm-grammars', 'grammars');
 const THEMES_DIR = path.join(grammarsThemesRoot, 'packages', 'tm-themes', 'themes');
 
-async function getOniguruma() {
+export { Registry, parseRawGrammar };
+
+export async function getOniguruma() {
   const vscodeOniguruma = require(path.join(vsctmRoot, 'node_modules', 'vscode-oniguruma'));
   const wasmBin = fs.readFileSync(
     path.join(vsctmRoot, 'node_modules', 'vscode-oniguruma', 'release', 'onig.wasm')

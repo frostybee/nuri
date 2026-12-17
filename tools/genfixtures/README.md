@@ -66,19 +66,59 @@ Each run prints a summary line per fixture file and a final count of generated v
 A grammar is skipped when no matching sample file is found in `samplesDir` or its scope
 name cannot be resolved from the loaded grammar set.
 
+## Conformance fixtures
+
+`conformance.mjs` runs `vscode-textmate` over its own tokenizer test cases
+(`vscode-textmate/test-cases`: `first-mate`, `suite1` and the while tests, 95 tests) and
+writes one file per suite to `internal/fidelity/testdata/conformance/`:
+
+```bash
+node conformance.mjs
+```
+
+Each file holds the grammars of its suite as JSON (the plist grammars are converted) and,
+per test, the lines with the tokens `vscode-textmate` produced for them. The script also
+checks those tokens against the expectations in the upstream `tests.json` and stops if they
+differ. The files are committed; `TestConformanceFirstMate`, `TestConformanceSuite1` and
+`TestConformanceWhile` in `internal/fidelity` run them. Regenerate only when the
+`vscode-textmate` checkout moves.
+
+## Mutation run
+
+The golden matrices test one sample per grammar, so a rule the sample never reaches is
+never compared. The mutation run varies the samples to reach more rules. It is a local
+check: its fixtures are not committed.
+
+```bash
+node mutate.mjs --seed 1 --variants 10
+node generate.mjs --config matrix.mutations.config.json
+go test ../../internal/fidelity/ -run TestGoldenFidelityMutations -count=1
+```
+
+`mutate.mjs` writes `--variants` variants of every sample to
+`internal/fidelity/testdata/mutation-samples/`, each at most 80 lines. A variant removes,
+moves and shortens lines, drops and doubles delimiters, and inserts text taken from the
+grammar's own patterns: single literals (`isset`, `<%--`) and pairs made of a `begin`
+literal followed by a literal of one of that rule's children (`<!--` then `--`), which is
+what reaches a rule nested in another. The same `--seed` writes the same files, so a
+failure can be reproduced from its fixture name (`xml__s1-v3.json` is seed 1, variant 3).
+
+A failing variant is a difference from `vscode-textmate`. Cut it down to a few lines, add
+those as a sample to `internal/fidelity/testdata/regressions/`, and fix the engine.
+
 ## Running the unit tests
 
 ```bash
 npm test
 ```
 
-This runs `utf16_test.mjs`, which tests `buildUtf16ToUtf8Map`. That function converts
+This runs `utf16_test.mjs`, which tests `buildUtf16ToUtf8Map` in `lib/offsets.mjs`. That function converts
 UTF-16 offsets per source line (as used internally by `vscode-textmate`) into UTF-8 byte
 offsets used by the Go tokenizer.
 
 ## Config files
 
-Four configs are included for common scenarios:
+Five configs are included:
 
 | File | Grammars | Themes | Output directory |
 |---|---|---|---|
@@ -86,12 +126,14 @@ Four configs are included for common scenarios:
 | `matrix.full.config.json` | 32 core grammars | 8 themes | `internal/fidelity/testdata/golden-full` |
 | `matrix.all.config.json` | 237 grammars (full set) | github-light, github-dark | `internal/fidelity/testdata/golden-all` |
 | `matrix.theme-stress.config.json` | typescript, markdown, html | 65 themes | `internal/fidelity/testdata/golden-theme-stress` |
+| `matrix.mutations.config.json` | 237 grammars, every variant | github-dark | `internal/fidelity/testdata/golden-mutations` |
 
 ### Config schema
 
 ```json
 {
   "injections": true,
+  "allSamples": false,
   "themes":     ["<theme-name>", "..."],
   "grammars":   ["<grammar-name>", "..."],
   "samplesDir": "<relative path to samples directory>",
@@ -105,8 +147,12 @@ filenames (without extension) inside the `grammars-themes` repository.
 `injections` (default `false`) honours each grammar's `injectTo` list through the
 registry's `getInjections` callback, the way VS Code does through its extension manifest
 and Shiki does through the grammar JSON. `vscode-textmate` itself ignores the key, so
-fixtures generated without the flag contain no cross-grammar injections at all. All four
+fixtures generated without the flag contain no cross-grammar injections at all. All
 shipped configs set it to `true`; the value is recorded in every fixture as `injections`.
+
+`allSamples` (default `false`) takes every file in a grammar's sample folder instead of
+the first one, and records each file's name in its fixture as `sample`. The mutation run
+uses it.
 
 ## Output fixture format
 
@@ -152,8 +198,12 @@ bit 2 = underline, bit 3 = strikethrough.
 |---|---|
 | `generate.mjs` | Main entry point; reads config, tokenizes samples, writes fixtures |
 | `lib/textmate-common.mjs` | Shared setup: loads `vscode-textmate`, builds the grammar registry, loads themes |
+| `lib/offsets.mjs` | UTF-16 to UTF-8 offset conversion |
+| `conformance.mjs` | Writes the conformance fixtures from `vscode-textmate`'s own test cases |
+| `mutate.mjs` | Writes the mutated samples for the mutation run |
 | `utf16_test.mjs` | Unit tests for the UTF-16 to UTF-8 offset conversion map |
 | `matrix.config.json` | Default config: 32 core grammars, 2 themes |
 | `matrix.full.config.json` | Full theme matrix: 32 core grammars, 8 themes |
 | `matrix.all.config.json` | All grammars: 237 grammars, 2 themes |
 | `matrix.theme-stress.config.json` | Theme stress: 3 grammars, 65 themes |
+| `matrix.mutations.config.json` | Mutation run: every variant of 237 grammars, 1 theme |

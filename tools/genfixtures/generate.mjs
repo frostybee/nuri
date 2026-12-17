@@ -9,41 +9,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRegistry, loadTheme, getVsctmVersion } from './lib/textmate-common.mjs';
+import { buildUtf16ToUtf8Map, utf16ToUtf8 } from './lib/offsets.mjs';
 
 const configPath = process.argv.includes('--config')
   ? process.argv[process.argv.indexOf('--config') + 1]
   : 'matrix.config.json';
 
 const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-const { themes, grammars, samplesDir, outputDir, injections = false } = config;
-
-// ── UTF-16 → UTF-8 offset conversion ────────────────────────────────
-
-/**
- * Build a mapping from UTF-16 code unit offset → UTF-8 byte offset for a line.
- * @param {string} line
- * @returns {number[]} map where map[utf16Offset] = utf8ByteOffset
- */
-export function buildUtf16ToUtf8Map(line) {
-  const map = [0];
-  let utf8Pos = 0;
-  for (let i = 0; i < line.length; ) {
-    const cp = line.codePointAt(i);
-    const utf16Len = cp > 0xFFFF ? 2 : 1;
-    const utf8Len = cp <= 0x7F ? 1 : cp <= 0x7FF ? 2 : cp <= 0xFFFF ? 3 : 4;
-    utf8Pos += utf8Len;
-    for (let j = 0; j < utf16Len; j++) {
-      map.push(utf8Pos);
-    }
-    i += utf16Len;
-  }
-  return map;
-}
-
-function utf16ToUtf8(map, utf16Offset) {
-  if (utf16Offset >= map.length) return map[map.length - 1];
-  return map[utf16Offset];
-}
+const { themes, grammars, samplesDir, outputDir, injections = false, allSamples = false } = config;
 
 // ── Source file loading ──────────────────────────────────────────────
 
@@ -58,6 +31,12 @@ function findSampleFile(grammar) {
     if (files.length > 0) return path.join(subdir, files[0]);
   }
   return null;
+}
+
+function findAllSampleFiles(grammar) {
+  const subdir = path.join(samplesDir, grammar);
+  if (!fs.existsSync(subdir) || !fs.statSync(subdir).isDirectory()) return [];
+  return fs.readdirSync(subdir).sort().map((file) => path.join(subdir, file));
 }
 
 // ── Font style extraction from encoded metadata ─────────────────────
@@ -85,13 +64,21 @@ async function main() {
   let generated = 0;
   let skipped = 0;
 
+  // One sample per grammar, or with allSamples every file in the grammar's folder.
+  const work = [];
   for (const grammarName of grammars) {
-    const samplePath = findSampleFile(grammarName);
-    if (!samplePath) {
+    const samplePaths = allSamples
+      ? findAllSampleFiles(grammarName)
+      : [findSampleFile(grammarName)].filter(Boolean);
+    if (samplePaths.length === 0) {
       console.warn(`  SKIP ${grammarName}: no sample file found`);
       skipped++;
       continue;
     }
+    for (const samplePath of samplePaths) work.push({ grammarName, samplePath });
+  }
+
+  for (const { grammarName, samplePath } of work) {
 
     const source = fs.readFileSync(samplePath, 'utf-8').replace(/\r\n/g, '\n');
     const lines = source.split('\n');
@@ -127,6 +114,8 @@ async function main() {
       source,
       themes: {},
     };
+    // Several samples of one grammar are told apart by name.
+    if (allSamples) fixture.sample = path.basename(samplePath, path.extname(samplePath));
 
     for (const themeName of themes) {
       const themeData = loadTheme(themeName);

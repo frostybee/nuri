@@ -25,6 +25,7 @@ var (
 	goldenFullDir        = shared.FixtureGoldenFullDir
 	goldenThemeStressDir = shared.FixtureGoldenThemeStressDir
 	goldenAllDir         = shared.FixtureGoldenAllDir
+	goldenMutationsDir   = shared.FixtureGoldenMutationsDir
 	regressionsDir       = shared.FixtureRegressionsDir
 )
 
@@ -70,7 +71,11 @@ func runGoldenSuiteWithFS(t *testing.T, dir string, fsys fs.FS) (*fidelity.Fidel
 				themeSet[themeName] = true
 				themes = append(themes, themeName)
 			}
-			t.Run(fix.Grammar+"/"+themeName, func(t *testing.T) {
+			name := fix.Grammar
+			if fix.Sample != "" {
+				name += "/" + fix.Sample
+			}
+			t.Run(name+"/"+themeName, func(t *testing.T) {
 				tr := runTriple(t, ctx, h, fix, themeName, tf)
 				results = append(results, tr)
 			})
@@ -97,6 +102,14 @@ func TestGoldenFidelityThemeStress(t *testing.T) {
 
 func TestGoldenFidelityAll(t *testing.T) {
 	runGoldenSuiteWithFS(t, goldenAllDir, full.FS())
+}
+
+// TestGoldenFidelityMutations runs the mutated samples written by
+// tools/genfixtures/mutate.mjs: several variants per grammar that reach rules and
+// states the upstream samples do not. The fixtures are local and not committed, so
+// the test is skipped when they are missing.
+func TestGoldenFidelityMutations(t *testing.T) {
+	runGoldenSuiteWithFS(t, goldenMutationsDir, full.FS())
 }
 
 // TestGoldenFidelityRegressions runs the tracked fixtures for inputs the generated

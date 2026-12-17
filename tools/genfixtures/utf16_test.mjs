@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildUtf16ToUtf8Map } from './generate.mjs';
+import { buildUtf16ToUtf8Map } from './lib/offsets.mjs';
 
 describe('buildUtf16ToUtf8Map', () => {
   it('handles ASCII-only text', () => {
