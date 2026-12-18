@@ -115,9 +115,14 @@ func (m *compileMemo) injectionRules(idx int, inj *grammar.Injection, g *grammar
 		rules = []grammar.Rule{inj.Rule}
 	}
 	// An injector grammar's rules resolve includes against that grammar, as in
-	// vscode-textmate, not against the grammar they are injected into.
-	if inj.Grammar != nil {
+	// vscode-textmate, not against the grammar they are injected into. A grammar's
+	// own injections belong to the grammar tokenization started with, also when they
+	// are first reached inside a capture retokenized with another grammar's rules.
+	switch {
+	case inj.Grammar != nil:
 		g = inj.Grammar
+	case m.base != nil:
+		g = m.base
 	}
 	var c injectionCompile
 	compiled, err := grammar.CompilePatternsWithBase(rules, g, grammar.RepositoryFor(inj.Rule, g), m.base, nil, m.resolver)

@@ -185,6 +185,16 @@ func assertLines(t *testing.T, got, want [][]string) {
 
 // Expected tokens in the next three tests are vscode-textmate's own output.
 
+func TestRulesOutsidePatternListsDispatchAsVscodeTextmate(t *testing.T) {
+	// Outside a patterns list, match, begin and a patterns key win over include, and
+	// an include resolves in the rule's own repository first. Inside a list the
+	// include wins; an injection rule is outside one.
+	assertLines(t, miniTokens(t, "rule_dispatch.json", "m w b( w ) z q\nl( m w y z )"), [][]string{
+		{"m:entry.match.test", " :-", "w:plain.word.test", " :-", "b(:entry.begin.test", " w :entry.begin.test", "):entry.begin.test", " z :-", "q:local.q.test"},
+		{"l(:list.test", " m :list.test", "w:list.test word.test", " :list.test", "y:list.test inj.y.test", " z :list.test", "):list.test"},
+	})
+}
+
 func TestPoppingARuleRestoresTheAnchorOfItsParent(t *testing.T) {
 	assertLines(t, miniTokens(t, "anchor_restore.json", "aa] x\naab x\naa x"), [][]string{
 		{"aa:outer.test inner.test", "] :-", "x:x.test"},

@@ -71,7 +71,7 @@ func ParseGrammar(data []byte) (*Grammar, error) {
 func parseRules(raws []rawRule, ids *idCounter) ([]Rule, error) {
 	rules := make([]Rule, 0, len(raws))
 	for i, raw := range raws {
-		r, err := parseRule(raw, ids)
+		r, err := parseRule(raw, ids, true)
 		if err != nil {
 			return nil, fmt.Errorf("rule[%d]: %w", i, err)
 		}
@@ -82,9 +82,13 @@ func parseRules(raws []rawRule, ids *idCounter) ([]Rule, error) {
 	return rules, nil
 }
 
-func parseRule(raw rawRule, ids *idCounter) (Rule, error) {
+// parseRule builds one rule. Dispatch follows vscode-textmate: inside a patterns
+// list (inPatternList) an include overrides every other key; elsewhere match, then
+// begin, then a patterns key (even an empty list) win over it, and an include is
+// resolved with the rule's own repository merged in.
+func parseRule(raw rawRule, ids *idCounter, inPatternList bool) (Rule, error) {
 	switch {
-	case raw.Include != "":
+	case raw.Include != "" && inPatternList:
 		return &IncludeRule{
 			ID:      ids.nextID(),
 			Include: raw.Include,
@@ -157,24 +161,19 @@ func parseRule(raw rawRule, ids *idCounter) (Rule, error) {
 				hasScopeBackrefMarker(raw.Name) || hasScopeBackrefMarker(raw.ContentName),
 		}, nil
 
-	case len(raw.Patterns) > 0:
+	case len(raw.Patterns) > 0 || (raw.Patterns != nil && !inPatternList):
 		children, err := parseRules(raw.Patterns, ids)
 		if err != nil {
 			return nil, fmt.Errorf("collection patterns: %w", err)
 		}
-		var localRepo map[string]Rule
-		if len(raw.Repository) > 0 {
-			rawRepo, _ := json.Marshal(raw.Repository)
-			localRepo, err = parseRepository(rawRepo, ids)
-			if err != nil {
-				return nil, fmt.Errorf("collection repository: %w", err)
-			}
+		return collectionWithRepository(children, raw, ids)
+
+	case raw.Include != "":
+		include := &IncludeRule{ID: ids.nextID(), Include: raw.Include}
+		if len(raw.Repository) == 0 {
+			return include, nil
 		}
-		return &CollectionRule{
-			ID:         ids.nextID(),
-			Patterns:   children,
-			Repository: localRepo,
-		}, nil
+		return collectionWithRepository([]Rule{include}, raw, ids)
 
 	default:
 		// Rules with only a name and no patterns/match/begin are valid
@@ -190,6 +189,25 @@ func parseRule(raw rawRule, ids *idCounter) (Rule, error) {
 		// child, which keeps its parent from being skipped as hollow.
 		return &CollectionRule{ID: ids.nextID()}, nil
 	}
+}
+
+// collectionWithRepository wraps children in a collection carrying raw's own
+// repository, whose keys shadow the outer ones for those children.
+func collectionWithRepository(children []Rule, raw rawRule, ids *idCounter) (Rule, error) {
+	var localRepo map[string]Rule
+	if len(raw.Repository) > 0 {
+		rawRepo, _ := json.Marshal(raw.Repository)
+		var err error
+		localRepo, err = parseRepository(rawRepo, ids)
+		if err != nil {
+			return nil, fmt.Errorf("collection repository: %w", err)
+		}
+	}
+	return &CollectionRule{
+		ID:         ids.nextID(),
+		Patterns:   children,
+		Repository: localRepo,
+	}, nil
 }
 
 // isEmptyRule reports whether r is a rule that adds nothing to a scanner.
@@ -213,7 +231,7 @@ func parseRepository(rawRepo json.RawMessage, ids *idCounter) (map[string]Rule, 
 		// Repository values can be a single rule object or an array of rules
 		var rr rawRule
 		if err := json.Unmarshal(rawVal, &rr); err == nil {
-			r, err := parseRule(rr, ids)
+			r, err := parseRule(rr, ids, false)
 			if err != nil {
 				return nil, fmt.Errorf("repository[%s]: %w", key, err)
 			}
@@ -290,7 +308,7 @@ func parseInjections(raw rawInjections, ids *idCounter) ([]Injection, error) {
 	injections := make([]Injection, 0, len(raw))
 	for _, entry := range raw {
 		selectorStr, rr := entry.Selector, entry.Rule
-		r, err := parseRule(rr, ids)
+		r, err := parseRule(rr, ids, false)
 		if err != nil {
 			return nil, fmt.Errorf("injection[%s]: %w", selectorStr, err)
 		}

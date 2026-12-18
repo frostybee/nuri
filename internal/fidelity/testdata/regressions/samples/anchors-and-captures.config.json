@@ -7,6 +7,7 @@
   "grammars": [
     "matlab",
     "racket",
+    "razor",
     "swift"
   ],
   "samplesDir": "../../internal/fidelity/testdata/regressions/samples/anchors-and-captures",

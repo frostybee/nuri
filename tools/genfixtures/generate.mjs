@@ -16,7 +16,7 @@ const configPath = process.argv.includes('--config')
   : 'matrix.config.json';
 
 const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-const { themes, grammars, samplesDir, outputDir, injections = false, allSamples = false } = config;
+const { themes, grammars, samplesDir, outputDir, injections = false, allSamples = false, cleanOutput = false } = config;
 
 // ── Source file loading ──────────────────────────────────────────────
 
@@ -57,6 +57,9 @@ async function main() {
   console.log(`Output dir: ${path.resolve(outputDir)}`);
   console.log(`Cross-grammar injections (injectTo): ${injections ? 'on' : 'off'}`);
 
+  // A run with new sample names (a new mutation seed) would otherwise leave the
+  // fixtures of the previous run next to its own.
+  if (cleanOutput) fs.rmSync(outputDir, { recursive: true, force: true });
   fs.mkdirSync(outputDir, { recursive: true });
 
   const { registry, nameToScope, EncodedTokenAttributes } = await createRegistry({ injections });

@@ -311,3 +311,44 @@ func TestParseInjectionsKeepSourceOrder(t *testing.T) {
 		t.Error("array injections: want an error")
 	}
 }
+
+// Outside a patterns list, match, begin and a patterns key win over include, and an
+// include beside a repository becomes a collection carrying that repository. Inside
+// a list the include wins.
+func TestParseRuleDispatchFollowsVscodeTextmate(t *testing.T) {
+	g, err := ParseGrammar([]byte(`{"scopeName": "source.t",
+		"patterns": [{"include": "#x", "match": "m", "repository": {"x": {"match": "l"}}}],
+		"repository": {
+			"as-match": {"include": "#x", "match": "m"},
+			"as-begin": {"include": "#x", "begin": "b", "end": "e"},
+			"as-empty": {"include": "#x", "patterns": []},
+			"as-local": {"include": "#x", "repository": {"x": {"match": "l"}}},
+			"as-include": {"include": "#x"},
+			"x": {"match": "o"}
+		}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := g.Patterns[0].(*IncludeRule); !ok {
+		t.Errorf("in a list: %T, want *IncludeRule", g.Patterns[0])
+	}
+	if _, ok := g.Repository["as-match"].(*MatchRule); !ok {
+		t.Errorf("as-match: %T, want *MatchRule", g.Repository["as-match"])
+	}
+	if _, ok := g.Repository["as-begin"].(*BeginEndRule); !ok {
+		t.Errorf("as-begin: %T, want *BeginEndRule", g.Repository["as-begin"])
+	}
+	if c, ok := g.Repository["as-empty"].(*CollectionRule); !ok || len(c.Patterns) != 0 {
+		t.Errorf("as-empty: %#v, want an empty *CollectionRule", g.Repository["as-empty"])
+	}
+	c, ok := g.Repository["as-local"].(*CollectionRule)
+	if !ok || len(c.Patterns) != 1 || c.Repository["x"] == nil {
+		t.Fatalf("as-local: %#v, want a collection with one include and a local x", g.Repository["as-local"])
+	}
+	if _, ok := c.Patterns[0].(*IncludeRule); !ok {
+		t.Errorf("as-local child: %T, want *IncludeRule", c.Patterns[0])
+	}
+	if _, ok := g.Repository["as-include"].(*IncludeRule); !ok {
+		t.Errorf("as-include: %T, want *IncludeRule", g.Repository["as-include"])
+	}
+}

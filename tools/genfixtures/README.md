@@ -134,6 +134,7 @@ Five configs are included:
 {
   "injections": true,
   "allSamples": false,
+  "cleanOutput": false,
   "themes":     ["<theme-name>", "..."],
   "grammars":   ["<grammar-name>", "..."],
   "samplesDir": "<relative path to samples directory>",
@@ -153,6 +154,9 @@ shipped configs set it to `true`; the value is recorded in every fixture as `inj
 `allSamples` (default `false`) takes every file in a grammar's sample folder instead of
 the first one, and records each file's name in its fixture as `sample`. The mutation run
 uses it.
+
+`cleanOutput` (default `false`) empties `outputDir` before writing, so the fixtures of an
+earlier run with other sample names are not left behind. The mutation config sets it.
 
 ## Output fixture format
 

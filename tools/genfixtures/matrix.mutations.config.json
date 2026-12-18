@@ -1,6 +1,7 @@
 {
   "injections": true,
   "allSamples": true,
+  "cleanOutput": true,
   "themes": [
     "github-dark"
   ],
