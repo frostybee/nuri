@@ -22,6 +22,9 @@ type captureContext struct {
 	injections []grammar.Injection
 	memo       *compileMemo
 	deadline   time.Time
+	// isFirstLine is whether the match being handled was searched as the first
+	// line. A capture retokenized from position 0 inherits it, so \A can match.
+	isFirstLine bool
 }
 
 // handleCaptures processes capture groups from a match, emitting a flat,
@@ -58,6 +61,9 @@ func handleCaptures(
 	// Capture texts are extracted at most once per handleCaptures call,
 	// and only when some capture name actually contains a $ backref.
 	var captureTexts []string
+
+	// Read once: a retokenized capture runs its own line loop.
+	firstLine := cc != nil && cc.isFirstLine
 
 	for i := 0; i < len(captures); i++ {
 		key := strconv.Itoa(i)
@@ -110,12 +116,13 @@ func handleCaptures(
 		// recursively tokenize the captured substring.
 		// vscode-textmate retokenizes captures independently of surrounding
 		// capture scopes — parent capture names do not nest into children.
-		if len(cr.Patterns) > 0 && cc != nil {
+		// Any patterns key, even an empty list, makes the capture retokenize.
+		if cr.Patterns != nil && cc != nil {
 			retokScopes := append([]string{}, scopes...)
 			if resolvedCRName != "" {
 				retokScopes = appendScopes(retokScopes, resolvedCRName)
 			}
-			retokenizeCapture(cc, cr, retokScopes, c.Start, c.End, builder)
+			retokenizeCapture(cc, cr, retokScopes, c.Start, c.End, firstLine && c.Start == 0, builder)
 			continue
 		}
 
@@ -149,6 +156,7 @@ func retokenizeCapture(
 	cr *grammar.CaptureRule,
 	scopes []string,
 	captureStart, captureEnd int,
+	isFirstLine bool,
 	builder *lineTokenBuilder,
 ) {
 	if captureStart >= captureEnd {
@@ -159,6 +167,7 @@ func retokenizeCapture(
 	// This preserves absolute offsets so no adjustment is needed.
 	truncatedLine := cc.line[:captureEnd]
 
+	// Injections apply inside the capture too, as in vscode-textmate.
 	// Use a CollectionRule as the root so getActivePatterns returns
 	// the capture's patterns, while cc.g provides repository resolution.
 	// The root comes from the memo so its pointer is stable across calls —
@@ -169,7 +178,7 @@ func retokenizeCapture(
 
 	tokens, _, _, err := tokenizeLine(
 		cc.ctx, truncatedLine, cc.g, cc.onigLib,
-		tempState, cc.resolver, nil, cc.memo, captureStart, false, time.Time{},
+		tempState, cc.resolver, cc.injections, cc.memo, captureStart, isFirstLine, time.Time{}, true,
 	)
 	if err != nil || len(tokens) == 0 {
 		builder.produce(captureEnd, scopes)

@@ -18,16 +18,9 @@ func (rc *rawCaptures) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &m); err == nil {
 		result := make(map[string]rawRule, len(m))
 		for k, v := range m {
-			var r rawRule
-			if err := json.Unmarshal(v, &r); err != nil {
-				// Try as a plain string (scope name shorthand)
-				var s string
-				if err2 := json.Unmarshal(v, &s); err2 == nil {
-					r = rawRule{Name: s}
-				}
-				// Skip values that can't be parsed
+			if r, ok := captureValue(v); ok {
+				result[k] = r
 			}
-			result[k] = r
 		}
 		*rc = result
 		return nil
@@ -39,17 +32,28 @@ func (rc *rawCaptures) UnmarshalJSON(data []byte) error {
 	}
 	result := make(map[string]rawRule, len(arr))
 	for i, v := range arr {
-		var r rawRule
-		if err := json.Unmarshal(v, &r); err != nil {
-			var s string
-			if err2 := json.Unmarshal(v, &s); err2 == nil {
-				r = rawRule{Name: s}
-			}
+		if r, ok := captureValue(v); ok {
+			result[strconv.Itoa(i)] = r
 		}
-		result[strconv.Itoa(i)] = r
 	}
 	*rc = result
 	return nil
+}
+
+// captureValue reads one capture. vscode-textmate reads .name and .patterns of the
+// value, so an object is a rule and a string, number or array is a capture with no
+// name, which still starts a token. null is skipped: vscode-textmate throws on it.
+func captureValue(v json.RawMessage) (rawRule, bool) {
+	var r rawRule
+	if string(v) == "null" {
+		return r, false
+	}
+	if len(v) > 0 && v[0] == '{' {
+		if err := json.Unmarshal(v, &r); err != nil {
+			return rawRule{}, false
+		}
+	}
+	return r, true
 }
 
 func parseCaptures(raw rawCaptures, ids *idCounter) (Captures, error) {
@@ -65,7 +69,8 @@ func parseCaptures(raw rawCaptures, ids *idCounter) (Captures, error) {
 			ID:   ids.nextID(),
 			Name: rc.Name,
 		}
-		if len(rc.Patterns) > 0 {
+		// Any patterns key, even an empty list, makes the capture retokenize.
+		if rc.Patterns != nil {
 			children, err := parseRules(rc.Patterns, ids)
 			if err != nil {
 				return nil, fmt.Errorf("capture %s patterns: %w", key, err)

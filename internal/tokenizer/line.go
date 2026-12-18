@@ -21,6 +21,7 @@ func tokenizeLine(
 	startPos int,
 	isFirstLine bool,
 	deadline time.Time,
+	captured bool,
 ) ([]Token, *StateStack, bool, error) {
 
 	builder := newLineTokenBuilder(startPos)
@@ -32,7 +33,14 @@ func tokenizeLine(
 	// need a newline character to interact with. scanLine mirrors that.
 	// It is used for regex matching only; token production stays within
 	// the bare line.
+	//
+	// A retokenized capture (captured) is the exception: vscode-textmate searches
+	// the line up to the capture's end with nothing appended, so a pattern that looks
+	// past the capture sees the end of the text.
 	scanLine := append(line[:len(line):len(line)], '\n')
+	if captured {
+		scanLine = line
+	}
 
 	cc := &captureContext{
 		ctx:        ctx,
@@ -50,7 +58,7 @@ func tokenizeLine(
 	tokenEnd := lineLen
 
 	// Phase A: check while conditions (only for top-level calls, not retokenization)
-	if startPos == 0 {
+	if !captured {
 		wcr := checkWhileConditions(ctx, line, isFirstLine, g, onigLib, state, builder, memo, cc)
 		state = wcr.state
 		startPos = wcr.linePos
@@ -97,6 +105,7 @@ loop:
 		}
 
 		mr = pickBestMatch(mr, injMatch, injPriority)
+		cc.isFirstLine = isFirstLine
 
 		if mr == nil {
 			if pos < tokenEnd {
@@ -156,7 +165,7 @@ loop:
 			}
 
 		case *grammar.BeginEndRule:
-			handleBeginRule(rule, mr.match, scanLine, state, builder, pos, cc, mr.ruleGrammar, capturedEOL)
+			handleBeginRule(rule, mr.match, scanLine, state, builder, pos, anchorPosition, cc, mr.ruleGrammar, capturedEOL)
 			anchorPosition = matchEnd
 
 			// Check [2]: BeginEndRule pushed same rule without advancing
@@ -168,7 +177,7 @@ loop:
 			}
 
 		case *grammar.BeginWhileRule:
-			handleBeginWhileRule(rule, mr.match, scanLine, state, builder, pos, cc, mr.ruleGrammar, capturedEOL)
+			handleBeginWhileRule(rule, mr.match, scanLine, state, builder, pos, anchorPosition, cc, mr.ruleGrammar, capturedEOL)
 			anchorPosition = matchEnd
 
 			// Check [3]: BeginWhileRule pushed same rule without advancing
@@ -290,6 +299,7 @@ func handleBeginRule(
 	state *StateStack,
 	builder *lineTokenBuilder,
 	pos int,
+	anchorPosition int,
 	cc *captureContext,
 	ruleGrammar *grammar.Grammar,
 	capturedEOL bool,
@@ -327,8 +337,9 @@ func handleBeginRule(
 		EndCaptures: rule.EndCaptures,
 	}
 
-	matchEnd := match.Captures[0].End
-	state.pushBeginEnd(rule, endRule, matchEnd, pos, resolvedName, resolvedContentName, ruleGrammar)
+	// The frame keeps the anchor in force before the push, as vscode-textmate does:
+	// popping the rule restores the parent's anchor, not this rule's begin end.
+	state.pushBeginEnd(rule, endRule, anchorPosition, pos, resolvedName, resolvedContentName, ruleGrammar)
 	state.top().BeginCapturedEOL = capturedEOL
 }
 
@@ -364,6 +375,7 @@ func handleBeginWhileRule(
 	state *StateStack,
 	builder *lineTokenBuilder,
 	pos int,
+	anchorPosition int,
 	cc *captureContext,
 	ruleGrammar *grammar.Grammar,
 	capturedEOL bool,
@@ -396,8 +408,7 @@ func handleBeginWhileRule(
 		WhileCaptures: rule.WhileCaptures,
 	}
 
-	matchEnd := match.Captures[0].End
-	state.pushBeginWhile(rule, whileRule, matchEnd, pos, resolvedName, resolvedContentName, ruleGrammar)
+	state.pushBeginWhile(rule, whileRule, anchorPosition, pos, resolvedName, resolvedContentName, ruleGrammar)
 	state.top().BeginCapturedEOL = capturedEOL
 }
 
@@ -466,6 +477,7 @@ func checkWhileConditions(
 			scopes := state.scopeSliceTo(idx)
 
 			builder.produce(captureStart, scopes)
+			cc.isFirstLine = isFirstLine
 			if len(wr.WhileCaptures) > 0 {
 				handleCaptures(mr.match.Captures, wr.WhileCaptures, scopes, builder, cc)
 			}

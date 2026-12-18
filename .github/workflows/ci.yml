@@ -89,6 +89,8 @@ jobs:
         run: go run ./tools/devtool generate -- --config ../../internal/fidelity/testdata/regressions/samples/regressions.config.json
       - name: Generate repository binding fixtures
         run: go run ./tools/devtool generate -- --config ../../internal/fidelity/testdata/regressions/samples/repository-binding.config.json
+      - name: Generate anchor and capture fixtures
+        run: go run ./tools/devtool generate -- --config ../../internal/fidelity/testdata/regressions/samples/anchors-and-captures.config.json
       - name: Assert fixtures unchanged
         run: git diff --exit-code internal/fidelity/testdata/golden/ internal/fidelity/testdata/regressions/
 

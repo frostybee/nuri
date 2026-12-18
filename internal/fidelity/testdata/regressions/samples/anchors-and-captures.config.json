@@ -1,0 +1,14 @@
+{
+  "injections": true,
+  "themes": [
+    "github-light",
+    "github-dark"
+  ],
+  "grammars": [
+    "matlab",
+    "racket",
+    "swift"
+  ],
+  "samplesDir": "../../internal/fidelity/testdata/regressions/samples/anchors-and-captures",
+  "outputDir": "../../internal/fidelity/testdata/regressions"
+}

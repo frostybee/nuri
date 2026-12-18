@@ -93,7 +93,7 @@ func Tokenize(
 				panic("test panic on line")
 			}
 			tokens, newState, stoppedEarly, lineErr = tokenizeLine(
-				ctx, line, g, onigLib, state, res, injections, memo, 0, i == 0, deadline,
+				ctx, line, g, onigLib, state, res, injections, memo, 0, i == 0, deadline, false,
 			)
 		}()
 

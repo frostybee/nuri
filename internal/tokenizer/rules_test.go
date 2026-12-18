@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/frostybee/nuri/internal/grammar"
@@ -137,6 +138,84 @@ func TestIncludesResolveInTheRepositoryOfTheFirstVisit(t *testing.T) {
 			t.Errorf("line %d: %v, want %v", tc.line+1, got, want)
 		}
 	}
+}
+
+// renderTokens returns each token as "text:scope scope" with the scopes below the
+// root, "-" for none.
+func renderTokens(line string, tokens []Token) []string {
+	out := make([]string, 0, len(tokens))
+	for _, tok := range tokens {
+		below := "-"
+		if len(tok.Scopes) > 1 {
+			below = strings.Join(tok.Scopes[1:], " ")
+		}
+		out = append(out, line[tok.Start:tok.End]+":"+below)
+	}
+	return out
+}
+
+// miniTokens tokenizes text with a mini grammar and renders every line.
+func miniTokens(t *testing.T, grammarFile, text string) [][]string {
+	t.Helper()
+	g := loadMiniGrammar(t, grammarFile)
+	result, err := Tokenize(context.Background(), []byte(text), g, newTestOnigLib(t), TokenizeOptions{})
+	if err != nil {
+		t.Fatalf("Tokenize: %v", err)
+	}
+	lines := strings.Split(text, "\n")
+	out := make([][]string, len(result.Lines))
+	for i, tokens := range result.Lines {
+		out[i] = renderTokens(lines[i], tokens)
+	}
+	return out
+}
+
+func assertLines(t *testing.T, got, want [][]string) {
+	t.Helper()
+	for i := range want {
+		if i >= len(got) || !slices.Equal(got[i], want[i]) {
+			var line []string
+			if i < len(got) {
+				line = got[i]
+			}
+			t.Errorf("line %d:\n got  %q\n want %q", i+1, line, want[i])
+		}
+	}
+}
+
+// Expected tokens in the next three tests are vscode-textmate's own output.
+
+func TestPoppingARuleRestoresTheAnchorOfItsParent(t *testing.T) {
+	assertLines(t, miniTokens(t, "anchor_restore.json", "aa] x\naab x\naa x"), [][]string{
+		{"aa:outer.test inner.test", "] :-", "x:x.test"},
+		{"aa:outer.test inner.test", "b:outer.test inner.test b.test", " :-", "x:x.test"},
+		{"aa :outer.test inner.test", "x:x.test"},
+	})
+}
+
+func TestARetokenizedCaptureEndsWhereTheCaptureEnds(t *testing.T) {
+	quote := "':string.test punctuation.begin.test"
+	closing := "':string.test punctuation.end.test"
+	assertLines(t, miniTokens(t, "capture_line_end.json", "k 'ab'\nn 'ab'\nk 'ab' z"), [][]string{
+		{"k:k.test", " :-", quote, "ab':string.test"},
+		{"n:n.test", " :-", quote, "ab:string.test", closing},
+		{"k:k.test", " :-", quote, "ab:string.test", closing, " z:-"},
+	})
+}
+
+func TestInjectionsApplyInsideARetokenizedCapture(t *testing.T) {
+	assertLines(t, miniTokens(t, "capture_injection.json", "k wzy\nzy"), [][]string{
+		{"k:k.test", " :rest.test", "w:rest.test w.test", "z:rest.test z.injected", "y:rest.test y.injected"},
+		{"z:z.injected", "y:-"},
+	})
+}
+
+func TestCaptureEdgeCasesFollowVscodeTextmate(t *testing.T) {
+	assertLines(t, miniTokens(t, "capture_edge.json", "q ab <x>\ncdc efe q"), [][]string{
+		{"q:first.q", " :-", "a:-", "b:obj.name", " :-", "<:meta.angle", "x:meta.angle", ">:meta.angle end.obj"},
+		{"cdc:outer.name", " :-", "e:outer2.name", "f:outer2.name inner2.name", "e:outer2.name", " :-", "q:other.q"},
+	})
+	assertLines(t, miniTokens(t, "capture_edge.json", "zq"), [][]string{{"z:-", "q:other.q"}})
 }
 
 type injectorResolver struct {
