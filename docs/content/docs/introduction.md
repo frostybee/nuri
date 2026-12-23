@@ -8,7 +8,7 @@ sidebar:
 
 Nuri is a pure Go port of [Shiki](https://shiki.style), the TextMate grammar-based syntax highlighter used by VS Code. It runs the real Oniguruma regex engine compiled to WASM via [wazero](https://wazero.io), a pure Go WASM runtime. No CGO, no Node.js, no subprocess.
 
-260 languages, 65 themes, full TextMate grammar support. 228 of 237 tested grammars (96%) produce output byte-identical to Shiki; the core bundle's 32 fidelity-tested grammars are at 100%.
+260 languages, 65 themes, full TextMate grammar support. All 237 tested grammars (474 of 474 grammar and theme pairs) produce output byte-identical to Shiki; the core bundle's 32 fidelity-tested grammars are at 100%.
 
 ## Minimal example
 

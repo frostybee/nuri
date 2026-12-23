@@ -10,8 +10,9 @@ import (
 // Pool is a bounded LIFO pool of WASM instances with lazy creation.
 //
 // LIFO matters: each instance keeps a process-lifetime cache of compiled
-// regex scanners (instance.scanners), and compiling a grammar's scanners is
-// expensive (~185ms for JavaScript). Get returns the most-recently-used —
+// patterns and scanners (instance.patterns, instance.scanners), and the first
+// call for a grammar on an instance is expensive (about 320 ms for
+// JavaScript). Get returns the most-recently-used —
 // warmest — instance, so a sequential workload keeps reusing one warm
 // instance, and a concurrent workload with W in-flight borrowers keeps a warm
 // working set of exactly W instances. A FIFO pool (the previous design)

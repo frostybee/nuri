@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+Token output changes for the grammars named under Fixed, where it now matches the reference, so this is a minor release.
+
 ### Changed
 
 - **Shiki's fallback colors:** a theme with neither a usable rule without scope nor `editor.foreground` / `editor.background` now defaults to Shiki's fallbacks for its type (`#bbbbbb` on `#1e1e1e` for dark, `#333333` on `#fffffe` for light) instead of `#000000`. This changes plain-text token colors for Aurora X, Horizon, Horizon Bright and Synthwave '84, which now match Shiki.
@@ -89,7 +93,8 @@ The changelog is maintained by hand. To cut a release:
 4. Tag the release: `git tag -a vX.Y.Z -m "vX.Y.Z"` and push it with `git push origin vX.Y.Z`.
 5. Publish the GitHub release with the notes from this file: `gh release create vX.Y.Z --notes-file <section>`.
 
-[Unreleased]: https://github.com/frostybee/nuri/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/frostybee/nuri/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/frostybee/nuri/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/frostybee/nuri/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/frostybee/nuri/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/frostybee/nuri/releases/tag/v1.0.0

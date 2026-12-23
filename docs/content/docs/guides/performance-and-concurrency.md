@@ -20,7 +20,7 @@ h, err := nuri.New(ctx,
 
 Key behaviors:
 
-- **LIFO reuse.** The pool returns the most-recently-used instance. Each instance keeps a cache of compiled regex scanners, so LIFO reuse favors the warmest instance. A FIFO rotation would spread calls across cold instances and pay the full grammar-compile cost on each.
+- **LIFO reuse.** The pool returns the most-recently-used instance. Each instance keeps its own compiled patterns and scanners, so LIFO reuse favors the warmest instance. A FIFO rotation would spread calls across cold instances and pay the full grammar-compile cost on each.
 - **Lazy creation.** Instances are created on first demand, not pre-allocated. A sequential workload reuses one warm instance. A workload with W concurrent tokenizations creates and warms W instances.
 - **Blocking on exhaustion.** When all instances are checked out, the next call blocks until one is returned. The block respects context cancellation.
 - **Memory.** Scales with instances actually created multiplied by distinct grammars used. Setting a pool size above expected concurrency costs nothing until that concurrency materializes.
@@ -29,7 +29,11 @@ The default pool size is `runtime.NumCPU()`. For a web server handling concurren
 
 ## Scanner cache
 
-Each WASM instance keeps an unbounded cache of compiled regex scanners, keyed by the concatenated pattern bytes. The cache lives for the instance's lifetime and is never evicted (matching Shiki's behavior). This is why LIFO matters: the most-recently-used instance already has compiled scanners for recently highlighted grammars, avoiding a recompile that can cost ~185ms for complex grammars like JavaScript.
+Each WASM instance compiles a regex pattern once and shares it between every scanner that uses it. The compiled patterns and scanners live for the instance's lifetime and are never evicted (matching Shiki's behavior).
+
+The first call for a language on an instance pays for compiling that grammar's patterns: about 320 ms for a complex grammar like JavaScript on an Intel Core i9-10850K, measured with `BenchmarkColdStart` on 2026-12-23. Later calls on the same instance skip that work. This is why LIFO matters: the most-recently-used instance already holds the compiled patterns of recently highlighted grammars.
+
+Each pattern also keeps the result of its last search and reuses it along a line, so a warm instance searches fewer patterns per token. The cache changes which searches run, not their results.
 
 ## Compilation cache
 

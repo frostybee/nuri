@@ -39,7 +39,7 @@ Nuri (塗り, "painting") is a pure Go port of [Shiki](https://shiki.style), the
 
 It runs the real [Oniguruma regex engine](https://github.com/kkos/oniguruma) (compiled to WASM via [wazero](https://wazero.io)) for bug-for-bug compatibility with Shiki's tokenizer.
 
-228 of 237 tested grammars (96%) produce output byte-identical to Shiki, verified against [vscode-textmate](https://github.com/microsoft/vscode-textmate); the core bundle's 32 fidelity-tested grammars are at 100%. The reference `vscode-textmate` is Microsoft's, which is ahead of the fork Shiki ships. Two results therefore differ from Shiki 3.23: a `begin` rule without `end` closes right after `begin` (in Shiki it stays open to the end of the input), and fewer characters are escaped when captured text is put into an `end` or `while` pattern.
+All 237 tested grammars (474 of 474 grammar and theme pairs) produce output byte-identical to Shiki, verified against [vscode-textmate](https://github.com/microsoft/vscode-textmate); the core bundle's 32 fidelity-tested grammars are at 100%. The reference `vscode-textmate` is Microsoft's, which is ahead of the fork Shiki ships. Two results therefore differ from Shiki 3.23: a `begin` rule without `end` closes right after `begin` (in Shiki it stays open to the end of the input), and fewer characters are escaped when captured text is put into an `end` or `while` pattern.
 
 <p align="center">
   <img src="example-output.svg" alt="Nuri output example: Go code highlighted with github-dark theme" width="450">

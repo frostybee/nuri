@@ -46,7 +46,7 @@ Each WASM instance is an independent instantiation of the compiled module, with 
 
 ### LIFO reuse
 
-The pool uses a LIFO (last-in, first-out) idle stack, not FIFO. Each instance keeps a per-instance cache of compiled regex scanners. Compiling a grammar's regex patterns into an Oniguruma scanner costs roughly 185ms for a complex grammar like JavaScript. LIFO reuse means sequential callers always get the most-recently-used (warmest) instance, which already has compiled scanners for recently highlighted grammars. A FIFO rotation would spread calls across all instances, each of which sees each grammar infrequently and pays the full compile cost.
+The pool uses a LIFO (last-in, first-out) idle stack, not FIFO. Each instance keeps its own compiled patterns and scanners. The first call for a language on an instance compiles that grammar's patterns: about 320 ms for a complex grammar like JavaScript (measured with `BenchmarkColdStart` on an Intel Core i9-10850K, 2026-12-23). Later calls on the same instance skip that work. LIFO reuse means sequential callers always get the most-recently-used (warmest) instance, which already holds the compiled patterns of recently highlighted grammars. A FIFO rotation would spread calls across all instances, each of which sees each grammar infrequently and pays the compile cost again.
 
 Under concurrent workloads with W simultaneous borrowers, exactly W instances stay warm. Additional pool capacity is never touched until concurrency grows.
 
@@ -78,11 +78,24 @@ When a timeout or panic occurs during tokenization, the WASM instance may be in 
 
 The scanner cache implementation lives in `internal/oniguruma/instance.go`.
 
-Each instance maintains a `map[uint64][]cachedScanner` keyed by FNV-64a hash of the concatenated pattern bytes. Collisions are handled with separate chaining: each bucket holds a slice of entries, and a full byte comparison (`joined` + `lens` fields) verifies the match before returning a cached scanner.
+An instance caches at two levels: compiled patterns and the scanners built from them.
 
-The cache is unbounded by design, matching Shiki and vscode-textmate behavior. The number of unique scanner pattern sets is bounded by the grammar set (a finite number of rule contexts). The cache is destroyed when the instance is closed or poison-swapped.
+**Patterns.** A `map[string]uint32` maps a pattern source to its compiled handle. A pattern is compiled once per instance, by `onig_pattern_new`, and shared by every scanner that lists it. Grammars repeat the same patterns across many rule contexts, so most of a new scanner's patterns are already compiled.
 
-When a cache miss occurs, `GetOrCreateScannerCtx` allocates pattern and length buffers in WASM memory, calls `create_onig_scanner`, frees the temporary allocations, and returns a `Scanner` wrapping the WASM scanner pointer. If `create_onig_scanner` returns a null pointer, `get_last_onig_error` retrieves Oniguruma's own error message (e.g. invalid regex syntax) for actionable diagnostics.
+**Scanners.** A scanner is an ordered list of pattern handles. A `map[uint64][]cachedScanner` holds the scanners, keyed by the FNV-64a hash of the pattern set. Collisions are handled with separate chaining: each bucket holds a slice of entries, and a full byte comparison (`joined` + `lens` fields) verifies the match before returning a cached scanner.
+
+Both caches are unbounded by design, matching Shiki and vscode-textmate behavior. The number of distinct patterns and pattern sets is bounded by the grammar set (a finite number of rule contexts). The caches are destroyed when the instance is closed or poison-swapped.
+
+When a scanner is missing from the cache, `GetOrCreateScannerCtx` compiles the patterns the instance has not seen, calls `create_onig_scanner` with the handles, and returns a `Scanner` wrapping the WASM scanner pointer. If a pattern does not compile, `get_last_onig_error` retrieves Oniguruma's own error message (e.g. invalid regex syntax) for actionable diagnostics.
+
+### Result cache
+
+A search does not always run every pattern of a scanner. `find_next_match` follows vscode-oniguruma, the engine behind the reference output, in two ways:
+
+- **Early stop.** The loop ends at the first pattern that matches at the start position. No match can start earlier, and a lower index wins a tie, so the remaining patterns cannot change the result.
+- **Last result per pattern.** Each pattern keeps the result of its last search. The result is reused when the text and the search options that matter to the pattern are the same, the new start is at or after the earlier start, and the earlier result was no match or a match at or after the new start. A pattern containing `\G` is not reused while that anchor can match.
+
+Because patterns are shared between scanners, a result found through one scanner is reused through the next scanner that lists the same pattern. The cache changes which searches run, never their outcome: `TestPatternCacheDoesNotChangeTokens` tokenizes every fixture sample with the cache on and off and compares the tokens.
 
 ## Text upload optimization
 
@@ -140,7 +153,7 @@ Decompression is eager (full file into memory) and per-call, with no caching ins
 
 **Compile-once + pool.** AOT compilation is expensive but happens once. Instance creation from the compiled module is cheap. The pool amortizes the compilation cost and provides bounded concurrent access to non-thread-safe WASM instances.
 
-**LIFO over FIFO.** Scanner cache locality is the deciding factor. A FIFO pool would rotate sequential callers across cold instances, paying ~185ms per grammar compile miss. LIFO ensures the warmest instance is always reused first.
+**LIFO over FIFO.** Cache locality is the deciding factor. A FIFO pool would rotate sequential callers across cold instances, each paying the first-call compile cost of a grammar again (about 320 ms for JavaScript). LIFO ensures the warmest instance is always reused first.
 
 **Bounded pool over `sync.Pool`.** Deterministic resource management, predictable memory usage, and clean shutdown. `sync.Pool` eviction under GC would force expensive re-instantiation.
 
